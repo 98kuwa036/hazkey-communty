@@ -82,6 +82,16 @@ message Profile {
         CANDIDATE_DIGIT_MOVE_CURSOR = 2;                // カーソルを移すだけ。確定は[Enter]キー
     }
 
+    // 日付候補の優先書式 (相対日付候補の並び順の指定)
+    //
+    // 自前移植版Hazkey (本家ベース) のProfileとフィールド番号・値を一致させてある
+    enum DateFormatPreference {
+        DATE_FORMAT_PREFERENCE_UNSPECIFIED = 0; // 未設定 (標準として扱う)
+        DATE_FORMAT_STANDARD = 1;               // 標準 (日付プロバイダの既定順)
+        DATE_FORMAT_MONTH_DAY = 2;              // 月/日 (ゼロ埋めMM/DD) を優先する
+        DATE_FORMAT_WEEKDAY = 3;                // 曜日付きの書式を優先する
+    }
+
     // テンキーの文字キー (0〜9 . + - * / = ,) の入力方法
     //
     // - Note: 修飾キー付きのテンキーと、テンキーの[Enter]キー・ナビゲーションキーは対象外
@@ -258,6 +268,15 @@ message Profile {
     //
     // - Note: フィールドが無い場合は[Control] + [Alt] + [U]キー (Control+Alt+U)、空文字列の場合は無効
     optional string undo_commit_hotkey = 136;
+
+    // --- 日付の表示設定 (自前移植版Hazkeyと番号を揃えた追加項目) ---
+
+    // 日付候補の優先書式
+    //
+    // 相対日付候補 (special_conversion_mode.relative_date) の並び順にだけ効く
+    //
+    // - Note: 欠落時とUNSPECIFIEDは標準として扱う
+    optional DateFormatPreference date_format_preference = 17;
 }
 
 // リクエスト用メッセージ

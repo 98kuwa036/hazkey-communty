@@ -3207,6 +3207,8 @@ class HazkeyServerState {
         // 変換エンジンが漢字アンカーを出さず (例: さきおとつい → 一昨昨日がない)、トリガーが明示的に有効化している場合は、合成アンカーと日付文字列を両リストの末尾に追加する
         // 挿入は行わず、liveTextIndexも変更しない
         if serverConfig.currentProfile.useRelativeDateEffective {
+            let dateFormatPreference = RelativeDateProvider.DateFormatPreference(
+                serverConfig.currentProfile.dateFormatPreferenceEffective)
             if let trigger = RelativeDateProvider.detectTrigger(
                 composingHiragana: hiraganaPreedit)
             {
@@ -3219,7 +3221,8 @@ class HazkeyServerState {
 
                 if let kanjiIndex = kanjiIndex {
                     // 通常経路: 変換エンジンのアンカーが見つかったため、漢字表現の直後に日付文字列を挿入する
-                    let dateStrings = RelativeDateProvider.generateDateStrings(for: trigger)
+                    let dateStrings = RelativeDateProvider.generateDateStrings(
+                        for: trigger, preference: dateFormatPreference)
                     var insertedCount = 0
                     for dateStr in dateStrings {
                         // サジェストモードでは、N_bestの上限を守る
@@ -3266,7 +3269,8 @@ class HazkeyServerState {
                         clientCandidates.append(anchorClientCandidate)
 
                         // 合成アンカーに続く日付文字列
-                        let dateStrings = RelativeDateProvider.generateDateStrings(for: trigger)
+                        let dateStrings = RelativeDateProvider.generateDateStrings(
+                            for: trigger, preference: dateFormatPreference)
                         for dateStr in dateStrings {
                             guard canAppend(
                                 isSuggest: is_suggest,

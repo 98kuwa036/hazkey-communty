@@ -658,6 +658,20 @@ nonisolated struct Hazkey_Config_Profile: @unchecked Sendable {
   /// Clears the value of `undoCommitHotkey`. Subsequent reads from it will return its default value.
   mutating func clearUndoCommitHotkey() {_uniqueStorage()._undoCommitHotkey = nil}
 
+  /// 日付候補の優先書式
+  ///
+  /// 相対日付候補 (special_conversion_mode.relative_date) の並び順にだけ効く
+  ///
+  /// - Note: 欠落時とUNSPECIFIEDは標準として扱う
+  var dateFormatPreference: Hazkey_Config_Profile.DateFormatPreference {
+    get {_storage._dateFormatPreference ?? .unspecified}
+    set {_uniqueStorage()._dateFormatPreference = newValue}
+  }
+  /// Returns true if `dateFormatPreference` has been explicitly set.
+  var hasDateFormatPreference: Bool {_storage._dateFormatPreference != nil}
+  /// Clears the value of `dateFormatPreference`. Subsequent reads from it will return its default value.
+  mutating func clearDateFormatPreference() {_uniqueStorage()._dateFormatPreference = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   /// ライブ変換 (入力中に変換結果を表示する機能) の動作
@@ -856,6 +870,59 @@ nonisolated struct Hazkey_Config_Profile: @unchecked Sendable {
       .unspecified,
       .candidateDigitSelectAndCommit,
       .candidateDigitMoveCursor,
+    ]
+
+  }
+
+  /// 日付候補の優先書式 (相対日付候補の並び順の指定)
+  ///
+  /// 自前移植版Hazkey (本家ベース) のProfileとフィールド番号・値を一致させてある
+  nonisolated enum DateFormatPreference: SwiftProtobuf.Enum, Swift.CaseIterable {
+    typealias RawValue = Int
+
+    /// 未設定 (標準として扱う)
+    case unspecified // = 0
+
+    /// 標準 (日付プロバイダの既定順)
+    case dateFormatStandard // = 1
+
+    /// 月/日 (ゼロ埋めMM/DD) を優先する
+    case dateFormatMonthDay // = 2
+
+    /// 曜日付きの書式を優先する
+    case dateFormatWeekday // = 3
+    case UNRECOGNIZED(Int)
+
+    init() {
+      self = .unspecified
+    }
+
+    init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .dateFormatStandard
+      case 2: self = .dateFormatMonthDay
+      case 3: self = .dateFormatWeekday
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .dateFormatStandard: return 1
+      case .dateFormatMonthDay: return 2
+      case .dateFormatWeekday: return 3
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    static let allCases: [Hazkey_Config_Profile.DateFormatPreference] = [
+      .unspecified,
+      .dateFormatStandard,
+      .dateFormatMonthDay,
+      .dateFormatWeekday,
     ]
 
   }
@@ -1556,7 +1623,7 @@ nonisolated extension Hazkey_Config_BackendDevice: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".Profile"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{4}\u{4}server_version\0\u{3}profile_name\0\u{3}profile_id\0\u{4}\u{4}use_default_input_ui_settings\0\u{3}auto_convert_mode\0\u{3}aux_text_mode\0\u{3}suggestion_list_mode\0\u{3}use_rich_suggestion\0\u{3}num_suggestions\0\u{3}auto_convert_min_chars\0\u{4}\u{4}use_default_conversion_ui_settings\0\u{3}num_candidates_per_page\0\u{3}use_rich_candidates\0\u{3}stop_store_new_history\0\u{4}\u{7}use_default_history_settings\0\u{3}use_profile_independent_history\0\u{3}use_input_history\0\u{4}\u{8}use_default_special_conversion_settings\0\u{3}special_conversion_mode\0\u{4}\u{9}use_default_keymap_settings\0\u{3}enabled_keymaps\0\u{4}\u{4}use_default_table_settings\0\u{3}enabled_tables\0\u{4}\u{4}submode_entry_point_chars\0\u{3}auto_convert_hotkey\0\u{4}\u{9}use_user_dictionary\0\u{4}\u{1e}use_default_zenzai_settings\0\u{3}zenzai_enable\0\u{3}zenzai_infer_limit\0\u{3}zenzai_contextual_mode\0\u{4}\u{2}use_zenzai_custom_weight\0\u{3}zenzai_weight_path\0\u{3}zenzai_backend_device_name\0\u{4}\u{d}zenzai_profile\0\u{3}zenzai_topic\0\u{3}zenzai_style\0\u{3}zenzai_preference\0\u{3}delete_learning_hotkey\0\u{3}accept_prediction_hotkey\0\u{3}zenzai_toggle_hotkey\0\u{3}use_address_dictionary\0\u{3}use_engineering_dictionary\0\u{3}use_typo_correction\0\u{3}zenzai_right_context\0\u{3}zenzai_alignment_separator\0\u{3}kana_cycle_hotkey\0\u{3}candidate_digit_key_action\0\u{3}use_postal_code_conversion\0\u{3}keypad_input_mode\0\u{3}undo_commit_hotkey\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{4}\u{4}server_version\0\u{3}profile_name\0\u{3}profile_id\0\u{4}\u{4}use_default_input_ui_settings\0\u{3}auto_convert_mode\0\u{3}aux_text_mode\0\u{3}suggestion_list_mode\0\u{3}use_rich_suggestion\0\u{3}num_suggestions\0\u{3}auto_convert_min_chars\0\u{3}date_format_preference\0\u{4}\u{3}use_default_conversion_ui_settings\0\u{3}num_candidates_per_page\0\u{3}use_rich_candidates\0\u{3}stop_store_new_history\0\u{4}\u{7}use_default_history_settings\0\u{3}use_profile_independent_history\0\u{3}use_input_history\0\u{4}\u{8}use_default_special_conversion_settings\0\u{3}special_conversion_mode\0\u{4}\u{9}use_default_keymap_settings\0\u{3}enabled_keymaps\0\u{4}\u{4}use_default_table_settings\0\u{3}enabled_tables\0\u{4}\u{4}submode_entry_point_chars\0\u{3}auto_convert_hotkey\0\u{4}\u{9}use_user_dictionary\0\u{4}\u{1e}use_default_zenzai_settings\0\u{3}zenzai_enable\0\u{3}zenzai_infer_limit\0\u{3}zenzai_contextual_mode\0\u{4}\u{2}use_zenzai_custom_weight\0\u{3}zenzai_weight_path\0\u{3}zenzai_backend_device_name\0\u{4}\u{d}zenzai_profile\0\u{3}zenzai_topic\0\u{3}zenzai_style\0\u{3}zenzai_preference\0\u{3}delete_learning_hotkey\0\u{3}accept_prediction_hotkey\0\u{3}zenzai_toggle_hotkey\0\u{3}use_address_dictionary\0\u{3}use_engineering_dictionary\0\u{3}use_typo_correction\0\u{3}zenzai_right_context\0\u{3}zenzai_alignment_separator\0\u{3}kana_cycle_hotkey\0\u{3}candidate_digit_key_action\0\u{3}use_postal_code_conversion\0\u{3}keypad_input_mode\0\u{3}undo_commit_hotkey\0")
 
   fileprivate class _StorageClass {
     var _serverVersion: String? = nil
@@ -1609,6 +1676,7 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
     var _usePostalCodeConversion: Bool? = nil
     var _keypadInputMode: Hazkey_Config_Profile.KeypadInputMode? = nil
     var _undoCommitHotkey: String? = nil
+    var _dateFormatPreference: Hazkey_Config_Profile.DateFormatPreference? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1669,6 +1737,7 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
       _usePostalCodeConversion = source._usePostalCodeConversion
       _keypadInputMode = source._keypadInputMode
       _undoCommitHotkey = source._undoCommitHotkey
+      _dateFormatPreference = source._dateFormatPreference
     }
   }
 
@@ -1697,6 +1766,7 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
         case 14: try { try decoder.decodeSingularBoolField(value: &_storage._useRichSuggestion) }()
         case 15: try { try decoder.decodeSingularInt32Field(value: &_storage._numSuggestions) }()
         case 16: try { try decoder.decodeSingularInt32Field(value: &_storage._autoConvertMinChars) }()
+        case 17: try { try decoder.decodeSingularEnumField(value: &_storage._dateFormatPreference) }()
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._useDefaultConversionUiSettings) }()
         case 21: try { try decoder.decodeSingularInt32Field(value: &_storage._numCandidatesPerPage) }()
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._useRichCandidates) }()
@@ -1778,6 +1848,9 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
       } }()
       try { if let v = _storage._autoConvertMinChars {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 16)
+      } }()
+      try { if let v = _storage._dateFormatPreference {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 17)
       } }()
       try { if let v = _storage._useDefaultConversionUiSettings {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 20)
@@ -1958,6 +2031,7 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
         if _storage._usePostalCodeConversion != rhs_storage._usePostalCodeConversion {return false}
         if _storage._keypadInputMode != rhs_storage._keypadInputMode {return false}
         if _storage._undoCommitHotkey != rhs_storage._undoCommitHotkey {return false}
+        if _storage._dateFormatPreference != rhs_storage._dateFormatPreference {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -1981,6 +2055,10 @@ nonisolated extension Hazkey_Config_Profile.SuggestionListMode: SwiftProtobuf._P
 
 nonisolated extension Hazkey_Config_Profile.CandidateDigitKeyAction: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CANDIDATE_DIGIT_KEY_ACTION_UNSPECIFIED\0\u{1}CANDIDATE_DIGIT_SELECT_AND_COMMIT\0\u{1}CANDIDATE_DIGIT_MOVE_CURSOR\0")
+}
+
+nonisolated extension Hazkey_Config_Profile.DateFormatPreference: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DATE_FORMAT_PREFERENCE_UNSPECIFIED\0\u{1}DATE_FORMAT_STANDARD\0\u{1}DATE_FORMAT_MONTH_DAY\0\u{1}DATE_FORMAT_WEEKDAY\0")
 }
 
 nonisolated extension Hazkey_Config_Profile.KeypadInputMode: SwiftProtobuf._ProtoNameProviding {
