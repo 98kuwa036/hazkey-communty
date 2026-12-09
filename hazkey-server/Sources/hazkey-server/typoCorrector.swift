@@ -149,6 +149,14 @@ enum TypoCorrector {
     ///
     /// 正しい語の入力で生じる訂正案は、ほとんどが意味を成さない並び (起亜者 等) になりスコア差が負になるため、[typoEditPenalty] より軽くても区別できる
     static let triggerlessTranspositionPenalty: PValue = 6
+
+    /// 濁点・半濁点の付け外しはトリガーを持たない種別であり、正しい語への適用では
+    /// 訂正案のスコアが元を下回るのが普通だが、基点となる語自体が実在する語
+    /// (例: だいかくせい = 大覚醒) の場合、訂正先 (大学生) とのスコア差は
+    /// 母音転置よりさらに小さい (辞書 v2 実測で 5.3 〜 12.6)。
+    /// そのため初回・追加とも転置より軽いペナルティを使う (プロトタイプでの較正値)
+    static let triggerlessDakutenPenalty: PValue = 4
+    static let triggerlessDakutenAdditionalPenalty: PValue = 4
     /// 母音の入れ替わりを試す箇所の上限
     ///
     /// 通常変換には打鍵時の時間予算が効かないため、評価する訂正案の数をこの上限で抑える
@@ -741,10 +749,18 @@ enum TypoCorrector {
     private static func replacingKey(
         _ element: ComposingText.InputElement, with replacement: Character
     ) -> ComposingText.InputElement? {
-        guard case .key(_, _, let modifiers) = element.piece else { return nil }
-        return ComposingText.InputElement(
-            piece: .key(intention: replacement, input: replacement, modifiers: modifiers),
-            inputStyle: element.inputStyle)
+        switch element.piece {
+        case .key(_, _, let modifiers):
+            return ComposingText.InputElement(
+                piece: .key(intention: replacement, input: replacement, modifiers: modifiers),
+                inputStyle: element.inputStyle)
+        case .character:
+            return ComposingText.InputElement(
+                piece: .character(replacement),
+                inputStyle: element.inputStyle)
+        case .compositionSeparator:
+            return nil
+        }
     }
 
     /// 読みに連続した同一かなの並びがあれば、それらをまとめて1文字ずつへ縮約した訂正案を作る
@@ -865,6 +881,10 @@ enum TypoCorrector {
     /// - Note: サジェストの母音の入れ替わりに軽いペナルティを使わないのは、入力途中の正しい語 (会議を試合 の打鍵途中の かいぎをしあ 等) でも訂正案のスコア差が +11 程度まで上がるため
     static func penalty(editCount: Int, kind: EditKind, isSuggest: Bool = false) -> Double {
         guard editCount > 0 else { return 0 }
+        if kind == .dakuten && !isSuggest {
+            return Double(triggerlessDakutenPenalty)
+                + Double(editCount - 1) * Double(triggerlessDakutenAdditionalPenalty)
+        }
         let firstEditPenalty =
             kind == .vowelTransposition && !isSuggest ? triggerlessTranspositionPenalty : typoEditPenalty
         return Double(firstEditPenalty) + Double(editCount - 1) * Double(additionalEditPenalty)
