@@ -57,6 +57,14 @@ enum TypoCorrector {
         ///
         /// 読みにトリガーが無い場合にだけ試す (トリガーレス経路)。1箇所の挿入だけを試す
         case missingSokuon
+        /// 四つ仮名の取り違え (ず↔づ、じ↔ぢ) を、ローマ字キーの置換で戻す
+        ///
+        /// ローマ字入力では [zu] と [du]、[ji] と [di] が打ち分けられるため、2文字シーケンスの先頭キーの置換 (z↔d、j↔d) で戻せる
+        ///
+        /// 例: いずれ を意図した [idure] (いづれ) では [du] を [zu] へ戻す
+        ///
+        /// 読みにトリガーが無い場合にだけ試す (トリガーレス経路)。1箇所の置換だけを試し、複合 (2箇所以上の同時置換) は試さない
+        case yotsuganaSwap
     }
 
     /// 1回の訂正の内容を表す
@@ -90,6 +98,7 @@ enum TypoCorrector {
             case .dakuten: max(0, position - 1)..<(position + 1)
             case .smallKanaToggle: max(0, position - 1)..<(position + 1)
             case .missingSokuon: max(0, position - 1)..<position
+            case .yotsuganaSwap: max(0, position - 1)..<(position + 1)
             }
         }
     }
@@ -190,6 +199,22 @@ enum TypoCorrector {
     ///
     /// 訂正案の評価は変換を伴うため、トリガーレスで試す案の数をこの上限で抑える
     static let maxDakutenVariants = 16
+    /// 四つ仮名スワップの訂正案の総数の上限
+    ///
+    /// 対象シーケンスが読みの中に現れる回数自体が少ないため、濁点より小さい上限で足りる
+    static let maxYotsuganaSwapVariants = 8
+    /// ローマ字キー列での四つ仮名の対応 (2文字シーケンスと、その先頭キーの置換後)
+    ///
+    /// [zu]↔[du] (ず↔づ) と [ji]↔[di] (じ↔ぢ) の双方向を含む
+    ///
+    /// 置換したキー列が意図した読みになるかは、生成側で読みの差分を検証して担保する
+    static let yotsuganaSwapSequences: [(first: Character, second: Character, replacement: Character)] = [
+        ("z", "u", "d"), ("d", "u", "z"), ("j", "i", "d"), ("d", "i", "j"),
+    ]
+    /// 読みのかな同士の四つ仮名の対応 (読みの差分の検証用)
+    static let yotsuganaKanaPairs: [Character: [Character]] = [
+        "ず": ["づ"], "づ": ["ず"], "じ": ["ぢ"], "ぢ": ["じ"],
+    ]
     /// ローマ字キー列での濁点・半濁点の対応 (置換前の子音キー → 置換後の候補)
     ///
     /// 付け忘れ方向 (k→g 等) と、付け過ぎ・取り違え方向 (g→k 等) の両方を含む
@@ -338,6 +363,7 @@ enum TypoCorrector {
             }
             triggerless += dakutenVariants(of: text, isSuggest: isSuggest)
             triggerless += kanaFormVariants(of: text, isSuggest: isSuggest)
+            triggerless += yotsuganaSwapVariants(of: text, isSuggest: isSuggest)
             return triggerless
         }
         let original = text.input
@@ -772,6 +798,72 @@ enum TypoCorrector {
         return count > 0 ? count : nil
     }
 
+    /// 四つ仮名の取り違え (ず↔づ、じ↔ぢ) の訂正案を、ローマ字キーの置換と読みの検証で生成する
+    ///
+    /// [yotsuganaSwapSequences] に載る2文字シーケンスの先頭キーを置換した入力を作り、
+    /// 読みの差分が四つ仮名の範囲内でちょうど1箇所である案だけを採用する ([dakutenVariants] と同じ検証駆動方式)
+    ///
+    /// 複合 (2箇所以上の同時置換) は試さない
+    ///
+    /// - Parameters:
+    ///   - text: 訂正の対象となる組成テキスト
+    ///   - isSuggest: サジェストのための訂正案か (生成する箇所は変えず、ペナルティ側で区別する)
+    /// - Returns: 生成した訂正案の一覧 (読みの位置順)
+    private static func yotsuganaSwapVariants(of text: ComposingText, isSuggest: Bool) -> [Variant] {
+        let original = text.input
+        let originalReading = text.convertTarget
+        guard originalReading.count <= maxReadingLength else { return [] }
+        // 置換できるシーケンスの位置 (先頭キーの入力位置と置換後のキー) を集める
+        var sites: [(index: Int, replacement: Character)] = []
+        for index in original.indices where index + 1 < original.count {
+            guard editable(original[index]), editable(original[index + 1]),
+                let first = effectiveInputCharacter(original[index]),
+                let second = effectiveInputCharacter(original[index + 1]),
+                first.isASCII, first.isLetter, second.isASCII, second.isLetter,
+                let match = yotsuganaSwapSequences.first(where: {
+                    $0.first == Character(first.lowercased()) && $0.second == Character(second.lowercased())
+                })
+            else { continue }
+            sites.append((index, match.replacement))
+        }
+        guard !sites.isEmpty else { return [] }
+        var results: [Variant] = []
+        for site in sites {
+            guard results.count < maxYotsuganaSwapVariants else { break }
+            guard let element = replacingKey(original[site.index], with: site.replacement) else { continue }
+            var elements = original
+            elements[site.index] = element
+            var candidate = ComposingText()
+            candidate.insertAtCursorPosition(elements)
+            let reading = candidate.convertTarget
+            guard yotsuganaDifferenceCount(from: originalReading, to: reading) == 1,
+                !results.contains(where: { $0.reading == reading }) else { continue }
+            results.append(Variant(
+                composingText: candidate, reading: reading,
+                edit: Edit(position: site.index, kind: .yotsuganaSwap), editCount: 1))
+        }
+        return results
+    }
+
+    /// 2つの読みの差分が四つ仮名の置換だけである場合に、その箇所数を返す
+    ///
+    /// - Parameters:
+    ///   - original: 元の読み
+    ///   - edited: 置換後の読み
+    /// - Returns: 長さが同じで、差分が1箇所以上あり、全ての差分が [yotsuganaKanaPairs] の範囲内なら箇所数、それ以外はnil
+    private static func yotsuganaDifferenceCount(from original: String, to edited: String) -> Int? {
+        let originalChars = Array(original)
+        let editedChars = Array(edited)
+        guard originalChars.count == editedChars.count else { return nil }
+        var count = 0
+        for index in originalChars.indices where originalChars[index] != editedChars[index] {
+            guard yotsuganaKanaPairs[originalChars[index]]?.contains(editedChars[index]) == true
+            else { return nil }
+            count += 1
+        }
+        return count > 0 ? count : nil
+    }
+
     /// キー入力要素の実効文字を指定した文字へ置き換えた要素を返す
     ///
     /// - Parameters:
@@ -968,8 +1060,9 @@ enum TypoCorrector {
     /// - Note: サジェストの母音の入れ替わりに軽いペナルティを使わないのは、入力途中の正しい語 (会議を試合 の打鍵途中の かいぎをしあ 等) でも訂正案のスコア差が +11 程度まで上がるため
     static func penalty(editCount: Int, kind: EditKind, isSuggest: Bool = false) -> Double {
         guard editCount > 0 else { return 0 }
-        // かな形の種別 (小書きトグル・促音挿入) もトリガーレスであり、較正の事情は濁点と同じ
-        if !isSuggest, kind == .dakuten || kind == .smallKanaToggle || kind == .missingSokuon {
+        // かな形の種別 (小書きトグル・促音挿入) と四つ仮名スワップもトリガーレスであり、較正の事情は濁点と同じ
+        if !isSuggest, kind == .dakuten || kind == .smallKanaToggle || kind == .missingSokuon
+            || kind == .yotsuganaSwap {
             return Double(triggerlessDakutenPenalty)
                 + Double(editCount - 1) * Double(triggerlessDakutenAdditionalPenalty)
         }
@@ -1121,7 +1214,7 @@ enum TypoCorrector {
             let suffixStart = editedCount - commonSuffix
             localSpan = max(0, min(commonPrefix, suffixStart) - 1)..<min(editedCount, max(commonPrefix, suffixStart) + 1)
         case .strayRomaji, .adjacentSwap, .missingVowel, .collapsedRepeats, .adjacentKey, .missingN,
-            .vowelTransposition, .dakuten, .smallKanaToggle, .missingSokuon:
+            .vowelTransposition, .dakuten, .smallKanaToggle, .missingSokuon, .yotsuganaSwap:
             let editedRange: Range<Int> =
                 switch edit.kind {
                 case .strayRomaji: edit.position..<edit.position
@@ -1134,6 +1227,7 @@ enum TypoCorrector {
                 case .dakuten: edit.position..<(edit.position + 1)
                 case .smallKanaToggle: edit.position..<(edit.position + 1)
                 case .missingSokuon: (edit.position - 1)..<(edit.position + 1)
+                case .yotsuganaSwap: edit.position..<(edit.position + 1)
                 case .repeatedKey: edit.position..<edit.position  // 上の分岐で処理済み
                 }
             let localStart = max(0, editedRange.lowerBound - 1)
