@@ -76,6 +76,11 @@ class HazkeyCandidateWord : public CandidateWord {
             Text comment(hazkey::frontend::annotationGap(data.text(), annotationAlignColumns));
             comment.append(_("*[訂正]*"), TextFormatFlag::Italic);
             setComment(std::move(comment));
+        } else if (data.has_comment() && !data.comment().empty()) {
+            // サーバが付けた注釈 (例: 見分けにくい単独記号に対する記号名) を、訂正注記と同じ体裁で表示する
+            Text comment(hazkey::frontend::annotationGap(data.text(), annotationAlignColumns));
+            comment.append(data.comment(), TextFormatFlag::Italic);
+            setComment(std::move(comment));
         }
 #endif
     }

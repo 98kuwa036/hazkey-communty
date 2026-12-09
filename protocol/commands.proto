@@ -191,6 +191,11 @@ message CandidatesResult {
 
         // サーバが誤字の訂正案として生成した候補である
         optional bool is_typo_correction = 4;
+
+        // 候補への注釈テキスト (例: 見分けにくい単独記号に対する記号名)
+        //
+        // サーバが注釈を付けた場合のみ入る。フロントエンドは候補の注記として表示する
+        optional string comment = 5;
     }
 
     repeated Candidate candidates = 1;  // 候補の一覧 (表示順)

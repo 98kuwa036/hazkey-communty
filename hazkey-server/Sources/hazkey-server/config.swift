@@ -1727,7 +1727,12 @@ extension Hazkey_Config_Profile {
         hasDateFormatPreference ? dateFormatPreference : .unspecified
     }
 
-
+    /// 記号注釈設定[symbol_annotation]の実効値である
+    ///
+    /// 旧設定または項目欠落時は既定の無効として扱う
+    var symbolAnnotationEffective: Bool {
+        hasSymbolAnnotation ? symbolAnnotation : false
+    }
 
     var zenzaiRightContextEffective: Bool {
         hasZenzaiRightContext ? zenzaiRightContext : false

@@ -104,10 +104,11 @@ HazkeyCandidateList::HazkeyCandidateList(
         ::hazkey::commands::CandidatesResult_Candidate>
         candidates)
     : CommonCandidateList() {
-    // 訂正候補の注記を、最も長い訂正候補の表記の後ろで揃える
+    // 訂正候補とサーバ注釈付き候補の注記を、最も長い対象候補の表記の後ろで揃える
     int annotationAlignColumns = 0;
     for (const auto& candidate : candidates) {
-        if (candidate.is_typo_correction()) {
+        if (candidate.is_typo_correction() ||
+            (candidate.has_comment() && !candidate.comment().empty())) {
             annotationAlignColumns = std::max(
                 annotationAlignColumns,
                 hazkey::frontend::displayColumns(candidate.text()));
