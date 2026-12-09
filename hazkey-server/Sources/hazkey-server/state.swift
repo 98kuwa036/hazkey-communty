@@ -3279,6 +3279,8 @@ class HazkeyServerState {
         // 変換エンジンが漢字アンカーを出さず (例: さきおとつい → 一昨昨日がない)、トリガーが明示的に有効化している場合は、合成アンカーと日付文字列を両リストの末尾に追加する
         // 挿入は行わず、liveTextIndexも変更しない
         if serverConfig.currentProfile.useRelativeDateEffective {
+            let dateFormatPreference = RelativeDateProvider.DateFormatPreference(
+                serverConfig.currentProfile.dateFormatPreferenceEffective)
             if let trigger = RelativeDateProvider.detectTrigger(
                 composingHiragana: hiraganaPreedit)
             {
@@ -3293,7 +3295,8 @@ class HazkeyServerState {
                 })
                 // 完全一致の語と同じ表記で同じ読みを消費する日付は、二重に表示しない
                 let dateSubHiragana = String(fullHiraganaPreedit.dropFirst(hiraganaPreeditLen))
-                let dateStrings = RelativeDateProvider.generateDateStrings(for: trigger)
+                let dateStrings = RelativeDateProvider.generateDateStrings(
+                    for: trigger, preference: dateFormatPreference)
                     .filter { dateStr in
                         !clientCandidates.contains {
                             $0.text == dateStr && $0.subHiragana == dateSubHiragana

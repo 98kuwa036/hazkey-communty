@@ -1720,6 +1720,15 @@ extension Hazkey_Config_Profile {
         hasUseTypoCorrection ? useTypoCorrection : false
     }
 
+    /// 日付候補の優先書式[date_format_preference]の実効値である
+    ///
+    /// 欠落時とUNSPECIFIEDは標準 (日付プロバイダの既定順) として扱う
+    var dateFormatPreferenceEffective: Hazkey_Config_Profile.DateFormatPreference {
+        hasDateFormatPreference ? dateFormatPreference : .unspecified
+    }
+
+
+
     var zenzaiRightContextEffective: Bool {
         hasZenzaiRightContext ? zenzaiRightContext : false
     }
