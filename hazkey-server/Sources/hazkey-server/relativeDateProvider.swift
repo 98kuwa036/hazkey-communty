@@ -18,6 +18,27 @@ import Foundation
 /// 元号の初年はDateFormatterの標準動作により[元年]と表記される
 enum RelativeDateProvider {
 
+    /// 日付候補の優先書式 (プロファイルの[date_format_preference]に対応する)
+    ///
+    /// 自前移植版Hazkey (azooKey-Desktop PR #364 の移植) と同じ意味付けである
+    /// 値の対応はプロトコルの列挙値 (1=標準、2=月/日、3=曜日付き) をrawValueで受ける
+    enum DateFormatPreference {
+        /// 標準 (プロバイダの既定順)
+        case standard
+        /// 月/日 (ゼロ埋めMM/DD) を優先する
+        case monthDay
+        /// 曜日付きの書式を優先する
+        case weekday
+
+        init(_ profileValue: Hazkey_Config_Profile.DateFormatPreference) {
+            switch profileValue.rawValue {
+            case 2: self = .monthDay
+            case 3: self = .weekday
+            default: self = .standard
+            }
+        }
+    }
+
     /// 計算対象とオフセットを表す
     enum DateTarget: Equatable {
         /// 日単位の相対指定 (例: [今日]=0や[昨日]=-1や[明日]=+1)
@@ -131,8 +152,12 @@ enum RelativeDateProvider {
     /// トリガーに対応するフォーマット済み日付文字列を表示順に生成する
     ///
     /// - Parameter now: テスト用に注入するDate (既定値は現在日時)
+    /// - Parameter preference: 日付候補の優先書式 (日を含む形式にだけ効く)
     /// - Returns: 日付計算に失敗した場合は空配列 (通常は発生しない)
-    static func generateDateStrings(for trigger: Trigger, now: Date = Date()) -> [String] {
+    static func generateDateStrings(
+        for trigger: Trigger, now: Date = Date(),
+        preference: DateFormatPreference = .standard
+    ) -> [String] {
         let calendar = Calendar(identifier: .gregorian)
 
         switch trigger.target {
@@ -140,7 +165,7 @@ enum RelativeDateProvider {
             guard let date = calendar.date(byAdding: .day, value: offset, to: now) else {
                 return []
             }
-            return fullDateFormats(date: date, calendar: calendar)
+            return fullDateFormats(date: date, calendar: calendar, preference: preference)
 
         case .month(let offset):
             // [day=1]で計算し月末オーバーフロー (1月31日から1ヶ月後など) を回避する
@@ -178,37 +203,50 @@ enum RelativeDateProvider {
             var lastDayComps = calendar.dateComponents([.year, .month], from: monthDate)
             lastDayComps.day = range.count
             guard let date = calendar.date(from: lastDayComps) else { return [] }
-            return fullDateFormats(date: date, calendar: calendar)
+            return fullDateFormats(date: date, calendar: calendar, preference: preference)
 
         case .yearAbsolute(let absMonth, let absDay):
             var baseComps = calendar.dateComponents([.year], from: now)
             baseComps.month = absMonth
             baseComps.day = absDay
             guard let date = calendar.date(from: baseComps) else { return [] }
-            return fullDateFormats(date: date, calendar: calendar)
+            return fullDateFormats(date: date, calendar: calendar, preference: preference)
         }
     }
 
     // MARK: - Format builders
 
-    /// 年月日(曜日付きを含む)の6形式を返す
+    /// 年月日(曜日付きを含む)の6形式を、優先書式に従って並べ替えて返す
     ///
     /// 曜日付き形式はビジネス文書で一般的な[(火)]形式である
-    private static func fullDateFormats(date: Date, calendar: Calendar) -> [String] {
+    ///
+    /// 優先書式の意味付けはazooKey-Desktop PR #364 (自前移植版Hazkeyへ移植済み) と同じである
+    /// - standard: 従来の既定順
+    /// - weekday: 曜日付きの2形式を先頭へ繰り上げる
+    /// - monthDay: 書式セットに無い月/日形式 (ゼロ埋めMM/DD) を先頭へ補完挿入する
+    private static func fullDateFormats(
+        date: Date, calendar: Calendar, preference: DateFormatPreference
+    ) -> [String] {
         let comps = calendar.dateComponents([.year, .month, .day], from: date)
         guard let year = comps.year, let month = comps.month, let day = comps.day else {
             return []
         }
         let weekdayStr = weekdayKanji(for: date)
         let wareki = formatWareki(date: date, dateFormat: "Gy年M月d日")
-        return [
-            "\(year)年\(month)月\(day)日",
-            String(format: "%04d-%02d-%02d", year, month, day),
-            String(format: "%04d/%02d/%02d", year, month, day),
-            wareki,
-            "\(year)年\(month)月\(day)日(\(weekdayStr))",
-            "\(wareki)(\(weekdayStr))",
-        ]
+        let plain = "\(year)年\(month)月\(day)日"
+        let dashed = String(format: "%04d-%02d-%02d", year, month, day)
+        let slashed = String(format: "%04d/%02d/%02d", year, month, day)
+        let withWeekday = "\(plain)(\(weekdayStr))"
+        let warekiWithWeekday = "\(wareki)(\(weekdayStr))"
+        switch preference {
+        case .weekday:
+            return [withWeekday, warekiWithWeekday, plain, dashed, slashed, wareki]
+        case .monthDay:
+            let monthDay = String(format: "%02d/%02d", month, day)
+            return [monthDay, plain, dashed, slashed, wareki, withWeekday, warekiWithWeekday]
+        case .standard:
+            return [plain, dashed, slashed, wareki, withWeekday, warekiWithWeekday]
+        }
     }
 
     /// 年月の4形式を返す (曜日なし)
