@@ -39,6 +39,12 @@ enum TypoCorrector {
         ///
         /// サジェストでは、読みの末尾に最も近い1箇所だけを試す
         case vowelTransposition
+        /// 濁点・半濁点の付け忘れや取り違え (か→が、は→ば/ぱ 等) を、ローマ字キーの子音置換で戻す
+        ///
+        /// 読みにトリガーが無い場合にだけ試す ([vowelTransposition] と同じトリガーレス経路)
+        ///
+        /// 1箇所の置換で届かない誤り (たいかくせい の た→だ と か→が) のため、2箇所までの置換を1つの訂正案に含める
+        case dakuten
     }
 
     /// 1回の訂正の内容を表す
@@ -69,6 +75,7 @@ enum TypoCorrector {
             case .adjacentKey: max(0, position - 1)..<(position + 1)
             case .missingN: max(0, position - 1)..<position
             case .vowelTransposition: max(0, position - 1)..<(position + 2)
+            case .dakuten: max(0, position - 1)..<(position + 1)
             }
         }
     }
@@ -156,6 +163,35 @@ enum TypoCorrector {
     ///
     /// [ou] と [ei] は長音の綴りとして頻出し (こう、せい)、[uo] や [ie] の打ち間違いである見込みが小さいため、評価の枠を使わない
     static let transpositionExcludedVowelPairs: Set<String> = ["ou", "ei"]
+
+    /// 濁点の訂正案の総数の上限 (1編集の案を先に並べる)
+    ///
+    /// 訂正案の評価は変換を伴うため、トリガーレスで試す案の数をこの上限で抑える
+    static let maxDakutenVariants = 16
+    /// ローマ字キー列での濁点・半濁点の対応 (置換前の子音キー → 置換後の候補)
+    ///
+    /// 付け忘れ方向 (k→g 等) と、付け過ぎ・取り違え方向 (g→k 等) の両方を含む
+    ///
+    /// 置換したキー列が意図した読みになるかは、生成側で読みの差分を検証して担保する
+    static let dakutenKeyReplacements: [Character: [Character]] = [
+        "k": ["g"], "s": ["z"], "t": ["d"], "h": ["b", "p"], "f": ["b"],
+        "g": ["k"], "z": ["s"], "d": ["t"], "b": ["h"], "p": ["h"],
+    ]
+    /// 読みのかな同士の濁点・半濁点の対応 (読みの差分の検証用)
+    static let dakutenKanaPairs: [Character: [Character]] = [
+        "か": ["が"], "が": ["か"], "き": ["ぎ"], "ぎ": ["き"], "く": ["ぐ"], "ぐ": ["く"],
+        "け": ["げ"], "げ": ["け"], "こ": ["ご"], "ご": ["こ"],
+        "さ": ["ざ"], "ざ": ["さ"], "し": ["じ"], "じ": ["し"], "す": ["ず"], "ず": ["す"],
+        "せ": ["ぜ"], "ぜ": ["せ"], "そ": ["ぞ"], "ぞ": ["そ"],
+        "た": ["だ"], "だ": ["た"], "ち": ["ぢ"], "ぢ": ["ち"], "つ": ["づ"], "づ": ["つ"],
+        "て": ["で"], "で": ["て"], "と": ["ど"], "ど": ["と"],
+        "は": ["ば", "ぱ"], "ば": ["は", "ぱ"], "ぱ": ["は", "ば"],
+        "ひ": ["び", "ぴ"], "び": ["ひ", "ぴ"], "ぴ": ["ひ", "び"],
+        "ふ": ["ぶ", "ぷ"], "ぶ": ["ふ", "ぷ"], "ぷ": ["ふ", "ぶ"],
+        "へ": ["べ", "ぺ"], "べ": ["へ", "ぺ"], "ぺ": ["へ", "べ"],
+        "ほ": ["ぼ", "ぽ"], "ぼ": ["ほ", "ぽ"], "ぽ": ["ほ", "ぼ"],
+        "う": ["ゔ"], "ゔ": ["う"],
+    ]
 
     /// 読みから訂正の手がかり (トリガー) を検出する
     ///
@@ -256,9 +292,13 @@ enum TypoCorrector {
     ) -> [Variant] {
         guard text.convertTarget.count <= maxReadingLength else { return [] }
         guard !triggers.isEmpty else {
-            guard allowsTriggerlessVowelTransposition else { return [] }
-            return vowelTranspositionVariants(
-                of: text, allowsTrailingRomaji: allowsTrailingRomaji, isSuggest: isSuggest)
+            var triggerless: [Variant] = []
+            if allowsTriggerlessVowelTransposition {
+                triggerless += vowelTranspositionVariants(
+                    of: text, allowsTrailingRomaji: allowsTrailingRomaji, isSuggest: isSuggest)
+            }
+            triggerless += dakutenVariants(of: text, isSuggest: isSuggest)
+            return triggerless
         }
         let original = text.input
         let originalTriggers = triggers
@@ -601,6 +641,112 @@ enum TypoCorrector {
         return results
     }
 
+    /// 濁点・半濁点の付け忘れや取り違えを訂正する案を作る (濁点)
+    ///
+    /// ローマ字入力の子音キーを [dakutenKeyReplacements] で置換した入力を作り、
+    /// その読みが元の読みと同長で、差分が [dakutenKanaPairs] の範囲の置換だけである案を採用する
+    ///
+    /// 置換箇所は1箇所を先に、次に2箇所の組み合わせを試し、総数は [maxDakutenVariants] で抑える
+    ///
+    /// 複数キーにまたがる音節 (shi→ji、chi→ji、tsu→du 等) は読みの検証で落ちるため対象にならない
+    ///
+    /// - Parameters:
+    ///   - text: 訂正の対象となる組成テキスト
+    ///   - isSuggest: サジェストのための訂正案か (サジェストでは打鍵ごとの評価を抑えるため1箇所の置換だけを試す)
+    /// - Returns: 生成した訂正案の一覧 (1編集の案、2編集の案の順)
+    private static func dakutenVariants(of text: ComposingText, isSuggest: Bool) -> [Variant] {
+        let original = text.input
+        let originalReading = text.convertTarget
+        guard originalReading.count <= maxReadingLength else { return [] }
+        // 置換できるキー位置と、その置換後のキーを集める
+        var sites: [(index: Int, replacements: [Character])] = []
+        for index in original.indices {
+            guard editable(original[index]),
+                let character = effectiveInputCharacter(original[index]),
+                character.isASCII, character.isLetter,
+                let replacements = dakutenKeyReplacements[Character(character.lowercased())]
+            else { continue }
+            sites.append((index, replacements))
+        }
+        guard !sites.isEmpty else { return [] }
+        var results: [Variant] = []
+        // 置換を適用した入力から、読みの差分が濁点の範囲内である案だけを採用する
+        func adopt(_ elements: [ComposingText.InputElement], position: Int, editCount: Int) {
+            guard results.count < maxDakutenVariants else { return }
+            var candidate = ComposingText()
+            candidate.insertAtCursorPosition(elements)
+            let reading = candidate.convertTarget
+            guard dakutenDifferenceCount(from: originalReading, to: reading) == editCount,
+                !results.contains(where: { $0.reading == reading }) else { return }
+            results.append(Variant(
+                composingText: candidate, reading: reading,
+                edit: Edit(position: position, kind: .dakuten), editCount: editCount))
+        }
+        // 1箇所の置換
+        for site in sites {
+            for replacement in site.replacements {
+                guard let element = replacingKey(original[site.index], with: replacement) else { continue }
+                var elements = original
+                elements[site.index] = element
+                adopt(elements, position: site.index, editCount: 1)
+            }
+        }
+        // 2箇所の置換 (サジェストでは試さない)
+        if !isSuggest {
+            outer: for first in sites.indices {
+                for second in sites.indices where second > first {
+                    for firstReplacement in sites[first].replacements {
+                        for secondReplacement in sites[second].replacements {
+                            guard results.count < maxDakutenVariants else { break outer }
+                            guard let firstElement = replacingKey(original[sites[first].index], with: firstReplacement),
+                                let secondElement = replacingKey(original[sites[second].index], with: secondReplacement)
+                            else { continue }
+                            var elements = original
+                            elements[sites[first].index] = firstElement
+                            elements[sites[second].index] = secondElement
+                            adopt(elements, position: sites[first].index, editCount: 2)
+                        }
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    /// 2つの読みの差分が濁点・半濁点の置換だけである場合に、その箇所数を返す
+    ///
+    /// - Parameters:
+    ///   - original: 元の読み
+    ///   - edited: 置換後の読み
+    /// - Returns: 長さが異なり、差分が1箇所以上あり、全ての差分が [dakutenKanaPairs] の範囲内なら箇所数、それ以外はnil
+    private static func dakutenDifferenceCount(from original: String, to edited: String) -> Int? {
+        let originalChars = Array(original)
+        let editedChars = Array(edited)
+        guard originalChars.count == editedChars.count else { return nil }
+        var count = 0
+        for index in originalChars.indices where originalChars[index] != editedChars[index] {
+            guard dakutenKanaPairs[originalChars[index]]?.contains(editedChars[index]) == true
+            else { return nil }
+            count += 1
+        }
+        return count > 0 ? count : nil
+    }
+
+    /// キー入力要素の実効文字を指定した文字へ置き換えた要素を返す
+    ///
+    /// - Parameters:
+    ///   - element: 元の入力要素
+    ///   - replacement: 置換後の文字
+    /// - Returns: 置換した要素 (キー入力でない場合はnil)
+    private static func replacingKey(
+        _ element: ComposingText.InputElement, with replacement: Character
+    ) -> ComposingText.InputElement? {
+        guard case .key(_, _, let modifiers) = element.piece else { return nil }
+        return ComposingText.InputElement(
+            piece: .key(intention: replacement, input: replacement, modifiers: modifiers),
+            inputStyle: element.inputStyle)
+    }
+
     /// 読みに連続した同一かなの並びがあれば、それらをまとめて1文字ずつへ縮約した訂正案を作る
     ///
     /// 縮約する並びの数を sites、並びを1文字ずつに畳んだ読みを collapsed とする
@@ -867,7 +1013,7 @@ enum TypoCorrector {
             let suffixStart = editedCount - commonSuffix
             localSpan = max(0, min(commonPrefix, suffixStart) - 1)..<min(editedCount, max(commonPrefix, suffixStart) + 1)
         case .strayRomaji, .adjacentSwap, .missingVowel, .collapsedRepeats, .adjacentKey, .missingN,
-            .vowelTransposition:
+            .vowelTransposition, .dakuten:
             let editedRange: Range<Int> =
                 switch edit.kind {
                 case .strayRomaji: edit.position..<edit.position
@@ -877,6 +1023,7 @@ enum TypoCorrector {
                 case .adjacentKey: edit.position..<(edit.position + 1)
                 case .missingN: (edit.position - 1)..<(edit.position + 1)
                 case .vowelTransposition: edit.position..<(edit.position + 2)
+                case .dakuten: edit.position..<(edit.position + 1)
                 case .repeatedKey: edit.position..<edit.position  // 上の分岐で処理済み
                 }
             let localStart = max(0, editedRange.lowerBound - 1)
