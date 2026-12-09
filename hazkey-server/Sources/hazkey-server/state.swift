@@ -3409,6 +3409,17 @@ class HazkeyServerState {
             serverCandidates.append(.fromConverter(hiddenLiveCandidate))
         }
 
+        // === 記号注釈 (後処理) ===
+        // プロファイルで有効な場合のみ、見分けにくい単独記号の候補へ記号名の注釈を付ける
+        // 全ての注入と記号候補の繰り上げを終えた最終候補列への後付けであり、候補の表記と順序は変えない
+        if serverConfig.currentProfile.symbolAnnotationEffective {
+            for index in clientCandidates.indices {
+                if let annotation = SymbolAnnotation.text(for: clientCandidates[index].text) {
+                    clientCandidates[index].comment = annotation
+                }
+            }
+        }
+
         candidatesResult.candidates = clientCandidates
 
         // 確定取消の復帰直後はauto_convert_min_charsを1回だけ迂回して、ライブ変換の表示を戻す

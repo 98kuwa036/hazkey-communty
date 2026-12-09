@@ -269,7 +269,7 @@ message Profile {
     // - Note: フィールドが無い場合は[Control] + [Alt] + [U]キー (Control+Alt+U)、空文字列の場合は無効
     optional string undo_commit_hotkey = 136;
 
-    // --- 日付の表示設定 (自前移植版Hazkeyと番号を揃えた追加項目) ---
+    // --- 日付・記号の表示設定 (自前移植版Hazkeyと番号を揃えた追加項目) ---
 
     // 日付候補の優先書式
     //
@@ -277,6 +277,11 @@ message Profile {
     //
     // - Note: 欠落時とUNSPECIFIEDは標準として扱う
     optional DateFormatPreference date_format_preference = 17;
+
+    // 見分けにくい単独記号の候補へ、記号名の注釈 (CandidatesResult.Candidate.comment) を付ける
+    //
+    // - Note: 既定はOFF。候補の表記と順序は変わらない
+    optional bool symbol_annotation = 18;
 }
 
 // リクエスト用メッセージ

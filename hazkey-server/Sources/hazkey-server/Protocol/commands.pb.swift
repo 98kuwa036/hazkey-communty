@@ -640,12 +640,25 @@ nonisolated struct Hazkey_Commands_CandidatesResult: Sendable {
     /// Clears the value of `isTypoCorrection`. Subsequent reads from it will return its default value.
     mutating func clearIsTypoCorrection() {self._isTypoCorrection = nil}
 
+    /// 候補への注釈テキスト (例: 見分けにくい単独記号に対する記号名)
+    ///
+    /// サーバが注釈を付けた場合のみ入る。フロントエンドは候補の注記として表示する
+    var comment: String {
+      get {_comment ?? String()}
+      set {_comment = newValue}
+    }
+    /// Returns true if `comment` has been explicitly set.
+    var hasComment: Bool {self._comment != nil}
+    /// Clears the value of `comment`. Subsequent reads from it will return its default value.
+    mutating func clearComment() {self._comment = nil}
+
     var unknownFields = SwiftProtobuf.UnknownStorage()
 
     init() {}
 
     fileprivate var _hasLearningEntry_p: Bool? = nil
     fileprivate var _isTypoCorrection: Bool? = nil
+    fileprivate var _comment: String? = nil
   }
 
   init() {}
@@ -746,7 +759,7 @@ nonisolated struct Hazkey_Commands_CommitComposition: Sendable {
   /// 確定する候補の位置 (COMMIT_CANDIDATEとCOMMIT_LIVEで使う、無い場合は-1)
   var candidateIndex: Int32 = 0
 
-  /// アプリへ送出する確定文字列 (候補の表記とUTF-8バイト列で一致する必要がある)
+  /// アプリケーションへ送出する確定文字列 (候補の表記とUTF-8バイト列で一致する必要がある)
   var committedText: String = String()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -817,7 +830,7 @@ nonisolated struct Hazkey_Commands_UndoLastCommitResult: Sendable {
   /// 取り消した確定文字列
   var committedText: String = String()
 
-  /// アプリから削除する文字数 (Unicode符号点単位)
+  /// アプリケーションから削除する文字数 (Unicode符号点単位)
   var deleteCodePoints: Int32 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1495,7 +1508,7 @@ nonisolated extension Hazkey_Commands_CandidatesResult: SwiftProtobuf.Message, S
 
 nonisolated extension Hazkey_Commands_CandidatesResult.Candidate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = Hazkey_Commands_CandidatesResult.protoMessageName + ".Candidate"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{3}sub_hiragana\0\u{3}has_learning_entry\0\u{3}is_typo_correction\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{3}sub_hiragana\0\u{3}has_learning_entry\0\u{3}is_typo_correction\0\u{1}comment\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1507,6 +1520,7 @@ nonisolated extension Hazkey_Commands_CandidatesResult.Candidate: SwiftProtobuf.
       case 2: try { try decoder.decodeSingularStringField(value: &self.subHiragana) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self._hasLearningEntry_p) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self._isTypoCorrection) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self._comment) }()
       default: break
       }
     }
@@ -1529,6 +1543,9 @@ nonisolated extension Hazkey_Commands_CandidatesResult.Candidate: SwiftProtobuf.
     try { if let v = self._isTypoCorrection {
       try visitor.visitSingularBoolField(value: v, fieldNumber: 4)
     } }()
+    try { if let v = self._comment {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1537,6 +1554,7 @@ nonisolated extension Hazkey_Commands_CandidatesResult.Candidate: SwiftProtobuf.
     if lhs.subHiragana != rhs.subHiragana {return false}
     if lhs._hasLearningEntry_p != rhs._hasLearningEntry_p {return false}
     if lhs._isTypoCorrection != rhs._isTypoCorrection {return false}
+    if lhs._comment != rhs._comment {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
