@@ -45,6 +45,18 @@ enum TypoCorrector {
         ///
         /// 1箇所の置換で届かない誤り (たいかくせい の た→だ と か→が) のため、2箇所までの置換を1つの訂正案に含める
         case dakuten
+        /// 小書きかなと通常のかなの取り違え (っ↔つ、ゃ↔や 等) を、読みの上で入れ替えて戻す
+        ///
+        /// 例: 学校 を意図した [gatsukou] (がつこう) では、[つ] を [っ] へ戻す
+        ///
+        /// 読みにトリガーが無い場合にだけ試す (トリガーレス経路)。1箇所の入れ替えだけを試す
+        case smallKanaToggle
+        /// 促音 [っ] の打ち忘れを、か・さ・た・は行の直前へ [っ] を挿入して補う
+        ///
+        /// 例: やっぱり を意図した [yapari] (やぱり) では、[ぱ] の直前へ [っ] を挿入する
+        ///
+        /// 読みにトリガーが無い場合にだけ試す (トリガーレス経路)。1箇所の挿入だけを試す
+        case missingSokuon
     }
 
     /// 1回の訂正の内容を表す
@@ -76,6 +88,8 @@ enum TypoCorrector {
             case .missingN: max(0, position - 1)..<position
             case .vowelTransposition: max(0, position - 1)..<(position + 2)
             case .dakuten: max(0, position - 1)..<(position + 1)
+            case .smallKanaToggle: max(0, position - 1)..<(position + 1)
+            case .missingSokuon: max(0, position - 1)..<position
             }
         }
     }
@@ -181,6 +195,23 @@ enum TypoCorrector {
     /// 付け忘れ方向 (k→g 等) と、付け過ぎ・取り違え方向 (g→k 等) の両方を含む
     ///
     /// 置換したキー列が意図した読みになるかは、生成側で読みの差分を検証して担保する
+    /// かな形の訂正案 (小書きトグル + 促音挿入) の総数の上限
+    static let maxKanaFormVariants = 16
+    /// 小書きかな↔通常のかな の対応 (双方向)
+    static let smallKanaTogglePairs: [Character: Character] = [
+        "っ": "つ", "つ": "っ", "ゃ": "や", "や": "ゃ", "ゅ": "ゆ", "ゆ": "ゅ",
+        "ょ": "よ", "よ": "ょ", "ぁ": "あ", "あ": "ぁ", "ぃ": "い", "い": "ぃ",
+        "ぅ": "う", "う": "ぅ", "ぇ": "え", "え": "ぇ", "ぉ": "お", "お": "ぉ",
+        "ゎ": "わ", "わ": "ゎ",
+    ]
+    /// 小書きかな (促音挿入の直前には来ない)
+    static let smallKana: Set<Character> = ["っ", "ゃ", "ゅ", "ょ", "ぁ", "ぃ", "ぅ", "ぇ", "ぉ", "ゎ"]
+    /// 促音を挿入できる対象 (か・さ・た・は行とぱ行)
+    static let sokuonTargetKana: Set<Character> = [
+        "か", "き", "く", "け", "こ", "さ", "し", "す", "せ", "そ",
+        "た", "ち", "つ", "て", "と", "は", "ひ", "ふ", "へ", "ほ",
+        "ぱ", "ぴ", "ぷ", "ぺ", "ぽ",
+    ]
     static let dakutenKeyReplacements: [Character: [Character]] = [
         "k": ["g"], "s": ["z"], "t": ["d"], "h": ["b", "p"], "f": ["b"],
         "g": ["k"], "z": ["s"], "d": ["t"], "b": ["h"], "p": ["h"],
@@ -306,6 +337,7 @@ enum TypoCorrector {
                     of: text, allowsTrailingRomaji: allowsTrailingRomaji, isSuggest: isSuggest)
             }
             triggerless += dakutenVariants(of: text, isSuggest: isSuggest)
+            triggerless += kanaFormVariants(of: text, isSuggest: isSuggest)
             return triggerless
         }
         let original = text.input
@@ -775,6 +807,61 @@ enum TypoCorrector {
     ///
     /// - Parameter text: 縮約の対象となる組成テキスト
     /// - Returns: 縮約案と縮約する並びの数 (縮約できる並びが無い、または再構成に失敗した場合はnil)
+    /// 小書きかなのトグルと促音の挿入による訂正案を、読みの検証駆動で生成する
+    ///
+    /// 読みの上で1箇所だけ編集した読みを作り、その読みで凍結した組成テキストが
+    /// 実際にその読みへ変換される案だけを採用する ([collapsedRepeatsVariant] と同じ作り)
+    ///
+    /// - Parameters:
+    ///   - text: 訂正の対象となる組成テキスト
+    ///   - isSuggest: サジェストのための訂正案か (サジェストでは末尾に最も近い1箇所だけを試す)
+    /// - Returns: 生成した訂正案の一覧 (トグルの案、挿入の案の順)
+    private static func kanaFormVariants(of text: ComposingText, isSuggest: Bool) -> [Variant] {
+        let originalReading = text.convertTarget
+        guard originalReading.count <= maxReadingLength else { return [] }
+        let chars = Array(originalReading)
+        var results: [Variant] = []
+        func adopt(_ edited: [Character], position: Int, kind: EditKind) {
+            guard results.count < maxKanaFormVariants else { return }
+            let editedReading = String(edited)
+            guard editedReading != originalReading,
+                !results.contains(where: { $0.reading == editedReading }) else { return }
+            let elements = edited.map {
+                ComposingText.InputElement(piece: .character($0), inputStyle: .mapped(id: .empty))
+            }
+            var candidate = ComposingText()
+            candidate.insertAtCursorPosition(elements)
+            guard candidate.convertTarget == editedReading else { return }
+            results.append(Variant(
+                composingText: candidate, reading: editedReading,
+                edit: Edit(position: position, kind: kind), editCount: 1))
+        }
+        // 小書きかなのトグル
+        var toggleSites = chars.indices.filter { smallKanaTogglePairs[chars[$0]] != nil }
+        if isSuggest { toggleSites = Array(toggleSites.suffix(1)) }
+        for index in toggleSites {
+            var edited = chars
+            edited[index] = smallKanaTogglePairs[chars[index]]!
+            adopt(edited, position: index, kind: .smallKanaToggle)
+        }
+        // 促音の挿入 (直前が母音で終わる通常のかなの場合だけ)
+        var insertSites: [Int] = []
+        for index in chars.indices where index > 0 {
+            let previous = chars[index - 1]
+            guard sokuonTargetKana.contains(chars[index]),
+                previous != "ん", previous != "ー", !smallKana.contains(previous)
+            else { continue }
+            insertSites.append(index)
+        }
+        if isSuggest { insertSites = Array(insertSites.suffix(1)) }
+        for index in insertSites {
+            var edited = chars
+            edited.insert("っ", at: index)
+            adopt(edited, position: index, kind: .missingSokuon)
+        }
+        return results
+    }
+
     private static func collapsedRepeatsVariant(of text: ComposingText) -> (variant: Variant, siteCount: Int)? {
         let readingChars = Array(text.convertTarget)
         guard !readingChars.isEmpty else { return nil }
@@ -881,7 +968,8 @@ enum TypoCorrector {
     /// - Note: サジェストの母音の入れ替わりに軽いペナルティを使わないのは、入力途中の正しい語 (会議を試合 の打鍵途中の かいぎをしあ 等) でも訂正案のスコア差が +11 程度まで上がるため
     static func penalty(editCount: Int, kind: EditKind, isSuggest: Bool = false) -> Double {
         guard editCount > 0 else { return 0 }
-        if kind == .dakuten && !isSuggest {
+        // かな形の種別 (小書きトグル・促音挿入) もトリガーレスであり、較正の事情は濁点と同じ
+        if !isSuggest, kind == .dakuten || kind == .smallKanaToggle || kind == .missingSokuon {
             return Double(triggerlessDakutenPenalty)
                 + Double(editCount - 1) * Double(triggerlessDakutenAdditionalPenalty)
         }
@@ -1033,7 +1121,7 @@ enum TypoCorrector {
             let suffixStart = editedCount - commonSuffix
             localSpan = max(0, min(commonPrefix, suffixStart) - 1)..<min(editedCount, max(commonPrefix, suffixStart) + 1)
         case .strayRomaji, .adjacentSwap, .missingVowel, .collapsedRepeats, .adjacentKey, .missingN,
-            .vowelTransposition, .dakuten:
+            .vowelTransposition, .dakuten, .smallKanaToggle, .missingSokuon:
             let editedRange: Range<Int> =
                 switch edit.kind {
                 case .strayRomaji: edit.position..<edit.position
@@ -1044,6 +1132,8 @@ enum TypoCorrector {
                 case .missingN: (edit.position - 1)..<(edit.position + 1)
                 case .vowelTransposition: edit.position..<(edit.position + 2)
                 case .dakuten: edit.position..<(edit.position + 1)
+                case .smallKanaToggle: edit.position..<(edit.position + 1)
+                case .missingSokuon: (edit.position - 1)..<(edit.position + 1)
                 case .repeatedKey: edit.position..<edit.position  // 上の分岐で処理済み
                 }
             let localStart = max(0, editedRange.lowerBound - 1)
