@@ -621,6 +621,15 @@ void HazkeyState::candidateKeyEvent(
         return event.filterAndAccept();
     }
 
+    // 大型モデル再変換は候補表示中 (この経路) でのみ判定する
+    // グローバル判定に置くと、候補が無いときもアプリケーションのキーを奪ってしまう
+    // 無効時は判定せず素通しする
+    if (largeModelReconvertEnabled_ && largeModelReconvertHotkey_.isValid() &&
+        key.check(largeModelReconvertHotkey_)) {
+        handleLargeModelReconvert();
+        return event.filterAndAccept();
+    }
+
     std::vector<std::string> preedit;
     switch (keysym) {
         case FcitxKey_Right:
@@ -829,6 +838,14 @@ void HazkeyState::loadServerProfile() {
     undoCommitHotkey_ = profile.has_undo_commit_hotkey()
                             ? Key(profile.undo_commit_hotkey())
                             : Key("Control+Alt+U");
+    // 大型モデル再変換も同様に、欠落時は既定値を使い、空文字列の場合は無効にする
+    largeModelReconvertEnabled_ =
+        profile.has_use_large_model_reconvert() &&
+        profile.use_large_model_reconvert();
+    largeModelReconvertHotkey_ =
+        profile.has_large_model_reconvert_hotkey()
+            ? Key(profile.large_model_reconvert_hotkey())
+            : Key("Control+Alt+R");
     candidateDigitSelectAndCommit_ = true;
     if (profile.has_candidate_digit_key_action()) {
         switch (profile.candidate_digit_key_action()) {
@@ -1357,6 +1374,22 @@ void HazkeyState::moveSegmentBoundary(bool expand) {
     }
     isClauseBoundaryAdjusting_ = true;
     showNonPredictCandidateList(result->candidates, result->hiragana);
+}
+
+/** @brief 大型モデルで再変換し、成功した場合だけ候補表示を差し替える */
+void HazkeyState::handleLargeModelReconvert() {
+    FCITX_DEBUG() << "HazkeyState handleLargeModelReconvert";
+    // 保留中の表示更新が後から実行されて、差し替えた候補を上書きしないようにする
+    cancelPendingRefresh();
+    auto result = engine_->server().reconvertWithLargeModel();
+    if (result == std::nullopt || result->candidates_size() == 0) {
+        // 失敗時は現在の表示 (候補カーソルを含む) をそのまま維持する
+        return;
+    }
+    // 再変換結果は変換候補として表示する (文節境界の調整中でもカーソル位置は維持する)
+    const std::string hiragana = engine_->server().getComposingText(
+        hazkey::commands::GetComposingString_CharType_HIRAGANA, preedit_.text());
+    showNonPredictCandidateList(*result, hiragana);
 }
 
 /** @brief フォーカス候補の学習データを削除して、同じ表示種別で再構築する

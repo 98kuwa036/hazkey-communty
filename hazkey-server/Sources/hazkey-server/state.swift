@@ -84,6 +84,17 @@ enum DisplayedCandidate {
     }
 }
 
+/// 候補生成で使うニューラル変換モデルの種別
+///
+/// 通常変換はメインモデルを主変換セッションで使い、大型モデル再変換は
+/// 大型モデルを専用セッションで使う
+private enum CandidateGenerationMode {
+    /// メインモデルによる通常変換
+    case normal
+    /// 大型モデルによる再変換 (スナップショットは大型モデルの解決結果)
+    case largeModel(HazkeyServerConfig.ZenzaiRequestSnapshot)
+}
+
 /// 郵便番号辞書の読み込み状態
 ///
 /// 読み込みはプロセスで1度だけ試み、失敗した場合も結果を保持して読み込み直さない
@@ -1300,6 +1311,11 @@ class HazkeyServerState {
         typoCorrectionSessionIDs.count + (typoBaselineSessionID == nil ? 0 : 1)
     }
 
+    /// テスト用: 大型モデル再変換で生成した専用セッションの累計数
+    ///
+    /// 無効時・事前検査失敗時に専用セッションが生成されないことを検証する
+    var largeModelReconvertSessionCount = 0
+
     /// 主変換がこの時間を超えた打鍵では誤字の訂正を省略する (テストでは短くして予算超過を再現する)
     var typoTimeBudget: Duration = .milliseconds(TypoCorrector.typoTimeBudget)
     /// 打鍵時に訂正案の評価へ使える時間で、超えたら残りの訂正案を評価しない (テストでは短くして評価の打ち切りを再現する)
@@ -1359,9 +1375,14 @@ class HazkeyServerState {
             candidateLeftContextSnapshot = currentCandidateList == nil ? nil : zenzaiLeftContextForModel
             if currentCandidateList == nil {
                 nagamochiCorrectionLookup = nil
+                currentCandidatesResult = nil
             }
         }
     }
+    /// 最後にクライアントへ返した候補結果 (currentCandidateListと同じ候補列)
+    ///
+    /// 大型モデル再変換が失敗した場合に、現在のリストをそのまま返すために保持する
+    var currentCandidatesResult: Hazkey_Commands_CandidatesResult?
     /// 最後に作った候補リストに対応する、Nagamochiの訂正の照合表
     ///
     /// Zenzaiが無効な変換では作らない
@@ -1630,7 +1651,21 @@ class HazkeyServerState {
     /// - Parameter body: 変換セッションを選んだ状態で実行する処理
     /// - Returns: 処理の戻り値 (変換セッションが使えない場合はnil)
     private func withConversionSession<T>(_ body: () throws -> T) -> T? {
-        do { return try converter.withSession(conversionSessionID, operation: body) }
+        withSession(conversionSessionID, body)
+    }
+
+    /// 指定した変換セッションを選んで処理を実行する
+    ///
+    /// 大型モデル再変換の専用セッションでも同じ経路を使う
+    ///
+    /// - Parameters:
+    ///   - sessionID: 選ぶ変換セッションID
+    ///   - body: 変換セッションを選んだ状態で実行する処理
+    /// - Returns: 処理の戻り値 (変換セッションが使えない場合はnil)
+    private func withSession<T>(
+        _ sessionID: KanaKanjiConverter.ConversionSessionID, _ body: () throws -> T
+    ) -> T? {
+        do { return try converter.withSession(sessionID, operation: body) }
         catch { hazkeyLog("[hazkey] Conversion session unavailable: \(error)"); return nil }
     }
 
@@ -2504,9 +2539,10 @@ class HazkeyServerState {
 
         resetTypoCorrectionSessions()
         // 文節境界の移動は打鍵ごとの処理ではなく、新しい読みでニューラル変換が走り時間予算を超えやすいため、時間予算を適用しない
-        let (candidatesResult, serverCandidates) = makeCandidatesResult(
+        let (candidatesResult, serverCandidates, _) = makeCandidatesResult(
             is_suggest: false, appliesTypoTimeBudget: false)
         currentCandidateList = serverCandidates
+        currentCandidatesResult = candidatesResult
 
         return Hazkey_ResponseEnvelope.with {
             $0.status = .success
@@ -2765,12 +2801,17 @@ class HazkeyServerState {
     /// - Parameters:
     ///   - is_suggest: サジェスト (入力中の候補) の場合はtrue、変換 ([Space]キー等) の場合はfalse
     ///   - appliesTypoTimeBudget: 主変換が時間予算 (TypoCorrector.typoTimeBudget) を超えた場合に誤字の訂正を省略し、訂正案の評価も時間予算で打ち切るか
-    /// - Returns: クライアントへ返す候補結果と、同じ位置に並んだサーバ側の候補リスト
+    ///   - mode: 通常変換か大型モデル再変換か (大型の場合は専用セッションで実行し、右文脈を渡し、訂正履歴の照合表を作らない)
+    /// - Returns: クライアントへ返す候補結果、同じ位置に並んだサーバ側の候補リスト、大型モデルの読み込みを確認できたかどうか (通常変換ではfalse)
     /// - Note: 絵文字とかな数字の候補は変換の場合だけ注入して、サジェストやライブ変換には混ぜない
     private func makeCandidatesResult(
         is_suggest: Bool,
-        appliesTypoTimeBudget: Bool = true
-    ) -> (Hazkey_Commands_CandidatesResult, [DisplayedCandidate]) {
+        appliesTypoTimeBudget: Bool = true,
+        mode: CandidateGenerationMode = .normal
+    ) -> (
+        result: Hazkey_Commands_CandidatesResult, serverCandidates: [DisplayedCandidate],
+        largeModelLoadVerified: Bool
+    ) {
         self.currentCandidateListIsSuggest = is_suggest
         nagamochiCorrectionLookup = nil
         let perfProbe = PerfProbe.shared
@@ -2851,7 +2892,18 @@ class HazkeyServerState {
 
         options.requireJapanesePrediction = usePrediction ? .manualMix : .disabled
         // モデルのリンク解決とデバイス列挙は、この要求の中で1回だけ行う
-        let zenzaiSnapshot = serverConfig.makeZenzaiRequestSnapshot()
+        // 大型モデル再変換では大型モデルのスナップショットを使い、右文脈・区切りの
+        // 能力判定も大型モデルのURLで行う (メインモデルの能力を引き継がない)
+        let zenzaiSnapshot: HazkeyServerConfig.ZenzaiRequestSnapshot
+        let isLargeModel: Bool
+        switch mode {
+        case .normal:
+            zenzaiSnapshot = serverConfig.makeZenzaiRequestSnapshot()
+            isLargeModel = false
+        case .largeModel(let largeSnapshot):
+            zenzaiSnapshot = largeSnapshot
+            isLargeModel = true
+        }
         let zenzai: String
         let alignmentApplies: Bool
         switch zenzaiSnapshot {
@@ -2874,7 +2926,10 @@ class HazkeyServerState {
             rightContext: zenzaiRightContext,
             requestRichCandidates: HazkeyServerConfig.requestRichCandidates(
                 for: serverConfig.currentProfile, isSuggestion: is_suggest),
-            sendsFullReadingForAlignment: sendFullReading)
+            sendsFullReadingForAlignment: sendFullReading,
+            // 大型モデル再変換では右文脈設定が無効でも右文脈を渡す
+            // (文脈モードとモデル対応判定はgenZenzaiMode側で従来どおり効く)
+            forceRightContext: isLargeModel)
         if zenzai == "on", serverConfig.currentProfile.useInputHistory {
             options.zenzaiMode.protectedLearnedWords = shared.protectedLearnedWords.words(
                 forLeftContext: zenzaiLeftContextForModel)
@@ -2925,17 +2980,39 @@ class HazkeyServerState {
             _ = ZenzInferencePerf.shared.consumeElapsedNanoseconds()
             _ = ZenzInferencePerf.shared.consumeCounters()
         }
-        guard
-            var converted = withConversionSession({
-                converter.requestCandidates(
-                    sendFullReading ? composingText.value : copiedComposingText, options: options)
-            })
-        else {
+        // 大型モデル再変換は専用セッションで実行する
+        // 主変換セッションのZenzaiキャッシュ (smallの結論) を引き継がず、
+        // 大型モデルの結論も主変換セッションへ残さないためである
+        // 専用セッションは要求ごとに作って破棄し、再変換同士でも結論を引き継がない
+        let dedicatedSessionID: KanaKanjiConverter.ConversionSessionID? =
+            isLargeModel ? converter.createSession() : nil
+        if let dedicatedSessionID {
+            largeModelReconvertSessionCount += 1
+            shared.registerConversionSession(dedicatedSessionID)
+        }
+        let convertedOrNil = withSession(dedicatedSessionID ?? conversionSessionID) {
+            converter.requestCandidates(
+                sendFullReading ? composingText.value : copiedComposingText, options: options)
+        }
+        if let dedicatedSessionID {
+            shared.unregisterConversionSession(dedicatedSessionID)
+            converter.removeSession(dedicatedSessionID)
+        }
+        guard var converted = convertedOrNil else {
             // セッションは接続終了時にのみ削除され、単一スレッドのサーバループが終了済みセッションで変換することもないが、
             // 念のためトラップせず空リストを返す
             var emptyResult = Hazkey_Commands_CandidatesResult()
             emptyResult.liveTextIndex = -1
-            return (emptyResult, [])
+            return (emptyResult, [], false)
+        }
+        // 大型モデルの読み込み失敗時は変換エンジンが辞書だけの候補へ落ちるため、
+        // 読み込み状態が大型モデルを指しているか照合し、呼び出し側で差し替えを止める
+        let largeModelLoadVerified: Bool
+        if isLargeModel, case .on(let resolvedModelURL, _) = zenzaiSnapshot {
+            largeModelLoadVerified =
+                converter.zenzStatus == "load \(resolvedModelURL.absoluteString)"
+        } else {
+            largeModelLoadVerified = false
         }
         let mainRequestDurationMs = ContinuousClock.now - mainRequestStartedAt
         if zenzai == "on" {
@@ -2961,7 +3038,9 @@ class HazkeyServerState {
             }
         }
         // 重複排除と注入の前の変換候補で、訂正の照合表を作る
-        if case .on(let resolvedModelURL, _) = zenzaiSnapshot {
+        // 大型モデル再変換では照合表自体を作らず、訂正履歴を記録しない
+        // (メインモデルと同一ファイルを指定した場合でも記録対象にしないため)
+        if !isLargeModel, case .on(let resolvedModelURL, _) = zenzaiSnapshot {
             nagamochiCorrectionLookup = NagamochiCorrectionLookup(
                 mainResults: converted.mainResults, zenzaiMode: options.zenzaiMode,
                 modelURL: resolvedModelURL, configRevision: serverConfig.configRevision)
@@ -3543,7 +3622,7 @@ class HazkeyServerState {
             }
         }()
 
-        return (candidatesResult, serverCandidates)
+        return (candidatesResult, serverCandidates, largeModelLoadVerified)
     }
 
     /// 先行追加済みの候補から、表記と読み消費量の両方が全読み一致するliveTextIndexを探す
@@ -3580,10 +3659,78 @@ class HazkeyServerState {
         if !is_suggest {
             if let failure = ensureCompositionSeparatorForConversion() { return failure }
         }
-        let (candidatesResult, serverCandidates) = makeCandidatesResult(
+        let (candidatesResult, serverCandidates, _) = makeCandidatesResult(
             is_suggest: is_suggest, appliesTypoTimeBudget: is_suggest)
         self.currentCandidateList = serverCandidates
+        self.currentCandidatesResult = candidatesResult
 
+        return Hazkey_ResponseEnvelope.with {
+            $0.status = .success
+            $0.candidates = candidatesResult
+        }
+    }
+
+    /// 現在の組成を大型モデルで再変換して、候補リストを作り直す
+    ///
+    /// 成功した場合だけ候補リストを差し替える
+    /// 無効・未設定・ファイル不在・読み込み失敗の場合は、組成と候補リストと
+    /// 訂正の照合表を変更せず、現在の候補リストをそのまま返す
+    /// その場合の応答は失敗ステータスとし、フロントエンドは表示を差し替えない
+    /// (成功と区別できないと、同一リストの再表示で候補カーソルが先頭へ戻ってしまうため)
+    ///
+    /// 再変換は変換 (サジェストでない) として行い、専用セッションで実行する
+    /// 次の通常要求 (打鍵・文節調整等) ではメインモデルへ自然に戻る
+    /// (文節調整で通常リストに戻る挙動は仕様である)
+    ///
+    /// - Returns: 成功時は大型モデルの候補結果、失敗時は現在の候補結果を含むレスポンス
+    func reconvertWithLargeModel() -> Hazkey_ResponseEnvelope {
+        settlePendingCommit()
+        func failure(_ reason: String) -> Hazkey_ResponseEnvelope {
+            Hazkey_ResponseEnvelope.with {
+                $0.status = .failed
+                $0.errorMessage = reason
+                $0.candidates = currentCandidatesResult ?? Hazkey_Commands_CandidatesResult.with {
+                    $0.liveTextIndex = -1
+                }
+            }
+        }
+        guard !composingText.value.isEmpty, currentCandidateList != nil else {
+            return failure("No candidate list to reconvert with the large model.")
+        }
+        let snapshot: HazkeyServerConfig.ZenzaiRequestSnapshot
+        switch serverConfig.makeLargeModelReconvertSnapshot() {
+        case .ready(let readySnapshot):
+            snapshot = readySnapshot
+        case .unavailable(let reason):
+            return failure(reason)
+        }
+        // 失敗時に現在の状態へ戻すため、組成の区切り挿入より前に控える
+        let savedComposingText = composingText.value
+        let savedCandidateList = currentCandidateList
+        let savedCandidatesResult = currentCandidatesResult
+        let savedIsSuggest = currentCandidateListIsSuggest
+        let savedCorrectionLookup = nagamochiCorrectionLookup
+        func restoreCurrentState() {
+            composingText.value = savedComposingText
+            currentCandidateList = savedCandidateList
+            currentCandidatesResult = savedCandidatesResult
+            currentCandidateListIsSuggest = savedIsSuggest
+            nagamochiCorrectionLookup = savedCorrectionLookup
+        }
+        if ensureCompositionSeparatorForConversion() != nil {
+            return failure("Failed to prepare the composition for reconversion.")
+        }
+        // 明示的な操作のため、誤字訂正の時間予算は適用しない (文節調整と同じ扱い)
+        let (candidatesResult, serverCandidates, loadVerified) = makeCandidatesResult(
+            is_suggest: false, appliesTypoTimeBudget: false, mode: .largeModel(snapshot))
+        guard loadVerified, !candidatesResult.candidates.isEmpty else {
+            restoreCurrentState()
+            hazkeyLog("[hazkey] Large model reconvert failed; keeping current candidates")
+            return failure(
+                "Large model failed to load; keeping the current candidate list.")
+        }
+        currentCandidateList = serverCandidates
+        currentCandidatesResult = candidatesResult
         return Hazkey_ResponseEnvelope.with {
             $0.status = .success
             $0.candidates = candidatesResult
@@ -3685,10 +3832,11 @@ class HazkeyServerState {
         }
 
         // 削除前と同じモードで候補リストを再構築する
-        let (candidatesResult, serverCandidates) = makeCandidatesResult(
+        let (candidatesResult, serverCandidates, _) = makeCandidatesResult(
             is_suggest: currentCandidateListIsSuggest,
             appliesTypoTimeBudget: currentCandidateListIsSuggest)
         currentCandidateList = serverCandidates
+        currentCandidatesResult = candidatesResult
 
         return Hazkey_ResponseEnvelope.with {
             $0.status = .success

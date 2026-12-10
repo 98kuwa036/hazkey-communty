@@ -697,6 +697,43 @@ nonisolated struct Hazkey_Config_Profile: @unchecked Sendable {
   /// Clears the value of `symbolAnnotation`. Subsequent reads from it will return its default value.
   mutating func clearSymbolAnnotation() {_uniqueStorage()._symbolAnnotation = nil}
 
+  /// 大型モデル再変換 (ホットキーで第二意見用モデルにより候補を作り直す機能) を使用する
+  ///
+  /// - Note: 既定はOFF。有効化には[large_model_weight_path]の指定も必要
+  var useLargeModelReconvert: Bool {
+    get {_storage._useLargeModelReconvert ?? false}
+    set {_uniqueStorage()._useLargeModelReconvert = newValue}
+  }
+  /// Returns true if `useLargeModelReconvert` has been explicitly set.
+  var hasUseLargeModelReconvert: Bool {_storage._useLargeModelReconvert != nil}
+  /// Clears the value of `useLargeModelReconvert`. Subsequent reads from it will return its default value.
+  mutating func clearUseLargeModelReconvert() {_uniqueStorage()._useLargeModelReconvert = nil}
+
+  /// 大型モデルのモデルファイル (GGUF) のパス
+  ///
+  /// 既定の想定はNagamochi stage1。サーバは常にv3形式のプロンプトを送るため、指定できるのは
+  /// v3形式互換モデルに限る (zenz-v2.5-medium等のv2形式モデルは非対応)
+  var largeModelWeightPath: String {
+    get {_storage._largeModelWeightPath ?? String()}
+    set {_uniqueStorage()._largeModelWeightPath = newValue}
+  }
+  /// Returns true if `largeModelWeightPath` has been explicitly set.
+  var hasLargeModelWeightPath: Bool {_storage._largeModelWeightPath != nil}
+  /// Clears the value of `largeModelWeightPath`. Subsequent reads from it will return its default value.
+  mutating func clearLargeModelWeightPath() {_uniqueStorage()._largeModelWeightPath = nil}
+
+  /// 大型モデル再変換を実行するホットキー (候補表示中のみ有効)
+  ///
+  /// - Note: フィールドが無い場合は[Control] + [Alt] + [R]キー (Control+Alt+R)、空文字列の場合は無効
+  var largeModelReconvertHotkey: String {
+    get {_storage._largeModelReconvertHotkey ?? String()}
+    set {_uniqueStorage()._largeModelReconvertHotkey = newValue}
+  }
+  /// Returns true if `largeModelReconvertHotkey` has been explicitly set.
+  var hasLargeModelReconvertHotkey: Bool {_storage._largeModelReconvertHotkey != nil}
+  /// Clears the value of `largeModelReconvertHotkey`. Subsequent reads from it will return its default value.
+  mutating func clearLargeModelReconvertHotkey() {_uniqueStorage()._largeModelReconvertHotkey = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   /// ライブ変換 (入力中に変換結果を表示する機能) の動作
@@ -1648,7 +1685,7 @@ nonisolated extension Hazkey_Config_BackendDevice: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".Profile"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{4}\u{4}server_version\0\u{3}profile_name\0\u{3}profile_id\0\u{4}\u{4}use_default_input_ui_settings\0\u{3}auto_convert_mode\0\u{3}aux_text_mode\0\u{3}suggestion_list_mode\0\u{3}use_rich_suggestion\0\u{3}num_suggestions\0\u{3}auto_convert_min_chars\0\u{3}date_format_preference\0\u{3}symbol_annotation\0\u{4}\u{2}use_default_conversion_ui_settings\0\u{3}num_candidates_per_page\0\u{3}use_rich_candidates\0\u{3}stop_store_new_history\0\u{4}\u{7}use_default_history_settings\0\u{3}use_profile_independent_history\0\u{3}use_input_history\0\u{4}\u{8}use_default_special_conversion_settings\0\u{3}special_conversion_mode\0\u{4}\u{9}use_default_keymap_settings\0\u{3}enabled_keymaps\0\u{4}\u{4}use_default_table_settings\0\u{3}enabled_tables\0\u{4}\u{4}submode_entry_point_chars\0\u{3}auto_convert_hotkey\0\u{4}\u{9}use_user_dictionary\0\u{4}\u{1e}use_default_zenzai_settings\0\u{3}zenzai_enable\0\u{3}zenzai_infer_limit\0\u{3}zenzai_contextual_mode\0\u{4}\u{2}use_zenzai_custom_weight\0\u{3}zenzai_weight_path\0\u{3}zenzai_backend_device_name\0\u{4}\u{d}zenzai_profile\0\u{3}zenzai_topic\0\u{3}zenzai_style\0\u{3}zenzai_preference\0\u{3}delete_learning_hotkey\0\u{3}accept_prediction_hotkey\0\u{3}zenzai_toggle_hotkey\0\u{3}use_address_dictionary\0\u{3}use_engineering_dictionary\0\u{3}use_typo_correction\0\u{3}zenzai_right_context\0\u{3}zenzai_alignment_separator\0\u{3}kana_cycle_hotkey\0\u{3}candidate_digit_key_action\0\u{3}use_postal_code_conversion\0\u{3}keypad_input_mode\0\u{3}undo_commit_hotkey\0\u{3}zenzai_cpu_tiled_matmul\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{4}\u{4}server_version\0\u{3}profile_name\0\u{3}profile_id\0\u{4}\u{4}use_default_input_ui_settings\0\u{3}auto_convert_mode\0\u{3}aux_text_mode\0\u{3}suggestion_list_mode\0\u{3}use_rich_suggestion\0\u{3}num_suggestions\0\u{3}auto_convert_min_chars\0\u{3}date_format_preference\0\u{3}symbol_annotation\0\u{4}\u{2}use_default_conversion_ui_settings\0\u{3}num_candidates_per_page\0\u{3}use_rich_candidates\0\u{3}stop_store_new_history\0\u{4}\u{7}use_default_history_settings\0\u{3}use_profile_independent_history\0\u{3}use_input_history\0\u{4}\u{8}use_default_special_conversion_settings\0\u{3}special_conversion_mode\0\u{4}\u{9}use_default_keymap_settings\0\u{3}enabled_keymaps\0\u{4}\u{4}use_default_table_settings\0\u{3}enabled_tables\0\u{4}\u{4}submode_entry_point_chars\0\u{3}auto_convert_hotkey\0\u{4}\u{9}use_user_dictionary\0\u{4}\u{1e}use_default_zenzai_settings\0\u{3}zenzai_enable\0\u{3}zenzai_infer_limit\0\u{3}zenzai_contextual_mode\0\u{4}\u{2}use_zenzai_custom_weight\0\u{3}zenzai_weight_path\0\u{3}zenzai_backend_device_name\0\u{4}\u{d}zenzai_profile\0\u{3}zenzai_topic\0\u{3}zenzai_style\0\u{3}zenzai_preference\0\u{3}delete_learning_hotkey\0\u{3}accept_prediction_hotkey\0\u{3}zenzai_toggle_hotkey\0\u{3}use_address_dictionary\0\u{3}use_engineering_dictionary\0\u{3}use_typo_correction\0\u{3}zenzai_right_context\0\u{3}zenzai_alignment_separator\0\u{3}kana_cycle_hotkey\0\u{3}candidate_digit_key_action\0\u{3}use_postal_code_conversion\0\u{3}keypad_input_mode\0\u{3}undo_commit_hotkey\0\u{3}zenzai_cpu_tiled_matmul\0\u{4}{\u{b}use_large_model_reconvert\0\u{3}large_model_weight_path\0\u{3}large_model_reconvert_hotkey\0")
 
   fileprivate class _StorageClass {
     var _serverVersion: String? = nil
@@ -1704,6 +1741,9 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
     var _zenzaiCpuTiledMatmul: Bool? = nil
     var _dateFormatPreference: Hazkey_Config_Profile.DateFormatPreference? = nil
     var _symbolAnnotation: Bool? = nil
+    var _useLargeModelReconvert: Bool? = nil
+    var _largeModelWeightPath: String? = nil
+    var _largeModelReconvertHotkey: String? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1767,6 +1807,9 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
       _zenzaiCpuTiledMatmul = source._zenzaiCpuTiledMatmul
       _dateFormatPreference = source._dateFormatPreference
       _symbolAnnotation = source._symbolAnnotation
+      _useLargeModelReconvert = source._useLargeModelReconvert
+      _largeModelWeightPath = source._largeModelWeightPath
+      _largeModelReconvertHotkey = source._largeModelReconvertHotkey
     }
   }
 
@@ -1838,6 +1881,9 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
         case 135: try { try decoder.decodeSingularEnumField(value: &_storage._keypadInputMode) }()
         case 136: try { try decoder.decodeSingularStringField(value: &_storage._undoCommitHotkey) }()
         case 137: try { try decoder.decodeSingularBoolField(value: &_storage._zenzaiCpuTiledMatmul) }()
+        case 900: try { try decoder.decodeSingularBoolField(value: &_storage._useLargeModelReconvert) }()
+        case 901: try { try decoder.decodeSingularStringField(value: &_storage._largeModelWeightPath) }()
+        case 902: try { try decoder.decodeSingularStringField(value: &_storage._largeModelReconvertHotkey) }()
         default: break
         }
       }
@@ -2009,6 +2055,15 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
       try { if let v = _storage._zenzaiCpuTiledMatmul {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 137)
       } }()
+      try { if let v = _storage._useLargeModelReconvert {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 900)
+      } }()
+      try { if let v = _storage._largeModelWeightPath {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 901)
+      } }()
+      try { if let v = _storage._largeModelReconvertHotkey {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 902)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -2071,6 +2126,9 @@ nonisolated extension Hazkey_Config_Profile: SwiftProtobuf.Message, SwiftProtobu
         if _storage._zenzaiCpuTiledMatmul != rhs_storage._zenzaiCpuTiledMatmul {return false}
         if _storage._dateFormatPreference != rhs_storage._dateFormatPreference {return false}
         if _storage._symbolAnnotation != rhs_storage._symbolAnnotation {return false}
+        if _storage._useLargeModelReconvert != rhs_storage._useLargeModelReconvert {return false}
+        if _storage._largeModelWeightPath != rhs_storage._largeModelWeightPath {return false}
+        if _storage._largeModelReconvertHotkey != rhs_storage._largeModelReconvertHotkey {return false}
         return true
       }
       if !storagesAreEqual {return false}

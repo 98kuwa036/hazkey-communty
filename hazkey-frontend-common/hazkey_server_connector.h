@@ -375,6 +375,18 @@ class HazkeyServerConnector {
     std::optional<bool> toggleZenzai();
 
     /**
+     * @brief 現在の組成を大型モデルで再変換し、候補一覧を作り直す
+     *
+     * @return 成功時は大型モデルの候補一覧、失敗時はstd::nullopt
+     * @details 無効・未設定・モデル不在・読み込み失敗ではサーバが失敗ステータスを
+     *          返すため、呼び出し側は現在の表示を差し替えずに維持できる
+     *          送信前に読み取りキャッシュを無効化する
+     *          (差し替え後の候補と古いキャッシュの位置対応がずれるため)
+     */
+    std::optional<hazkey::commands::CandidatesResult>
+    reconvertWithLargeModel();
+
+    /**
      * @brief 学習データを保存する
      *
      * @param tryConnect falseなら未接続時にサーバを起動せず保存を諦める

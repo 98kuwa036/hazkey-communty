@@ -14,6 +14,7 @@ import "config.proto";
 // フロントエンド (Fcitx 5 / IBus) と設定GUIは、UNIXドメインソケットで4バイト (ビッグエンディアン) の長さに続けてこのメッセージを送る
 //
 // - Note: フィールド番号は、1〜99が入力・変換用のコマンド (hazkey.commands)、100以降が設定用のコマンド (hazkey.config)
+// - Note: 900番台は自前フォークの追加コマンド用に予約し、上流 (presire) の連番帯とは衝突しないようにする
 message RequestEnvelope {
     // 実行するコマンド (いずれか1つ)
     oneof payload {
@@ -43,6 +44,7 @@ message RequestEnvelope {
         hazkey.config.DeleteLearningEntries delete_learning_entries = 106;                  // 指定した入力履歴を削除する
         hazkey.commands.CommitComposition commit_composition = 18;                          // 組成を確定する (全確定時は取消用のスナップショットを保持する)
         hazkey.commands.UndoLastCommit undo_last_commit = 19;                               // 直前の全確定を取り消して確定前の入力状態へ戻す
+        hazkey.commands.ReconvertWithLargeModel reconvert_with_large_model = 900;  // 大型モデルで再変換して候補リストを作り直す (自前追加)
     }
 }
 

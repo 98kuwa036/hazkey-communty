@@ -92,6 +92,7 @@ const char* requestType(const hazkey::RequestEnvelope& request) {
         case hazkey::RequestEnvelope::kClearAllHistory: return "clear_all_history";
         case hazkey::RequestEnvelope::kReloadZenzaiModel: return "reload_zenzai_model";
         case hazkey::RequestEnvelope::kToggleZenzai: return "toggle_zenzai";
+        case hazkey::RequestEnvelope::kReconvertWithLargeModel: return "reconvert_with_large_model";
         case hazkey::RequestEnvelope::kCommitComposition: return "commit_composition";
         case hazkey::RequestEnvelope::kUndoLastCommit: return "undo_last_commit";
         case hazkey::RequestEnvelope::kGetDefaultProfile: return "get_default_profile";
@@ -1172,6 +1173,39 @@ std::optional<bool> HazkeyServerConnector::toggleZenzai() {
         return std::nullopt;
     }
     return responseVal.toggle_zenzai_result().enabled();
+}
+
+/**
+ * @brief 現在の組成を大型モデルで再変換する
+ * @return 大型モデルの候補一覧、失敗時はstd::nullopt
+ */
+std::optional<hazkey::commands::CandidatesResult>
+HazkeyServerConnector::reconvertWithLargeModel() {
+    invalidateCache();
+    hazkey::RequestEnvelope request;
+    request.mutable_reconvert_with_large_model();
+    auto response = transact(request);
+    if (response == std::nullopt) {
+        HAZKEY_LOG_ERROR()
+            << "Error while transacting reconvertWithLargeModel().";
+        return std::nullopt;
+    }
+    auto responseVal = response.value();
+    if (responseVal.status() != hazkey::SUCCESS) {
+        // 無効・未設定・読み込み失敗ではサーバが現在のリストを維持するため、
+        // 呼び出し側の表示も差し替えない
+        HAZKEY_LOG_DEBUG()
+            << "reconvertWithLargeModel: server kept current candidates";
+        return std::nullopt;
+    }
+    if (!responseVal.has_candidates()) {
+        HAZKEY_LOG_ERROR() << "reconvertWithLargeModel: "
+                           << "Server returned unexpected response";
+        return std::nullopt;
+    }
+    auto candidates = responseVal.candidates();
+    sanitizeCandidatesResult(candidates);
+    return candidates;
 }
 
 /**

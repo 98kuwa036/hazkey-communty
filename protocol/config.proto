@@ -287,6 +287,24 @@ message Profile {
     //
     // - Note: 既定はOFF。候補の表記と順序は変わらない
     optional bool symbol_annotation = 18;
+
+    // --- 大型モデル再変換の設定 (自前追加、900番台は上流の連番帯の外) ---
+
+    // 大型モデル再変換 (ホットキーで第二意見用モデルにより候補を作り直す機能) を使用する
+    //
+    // - Note: 既定はOFF。有効化には[large_model_weight_path]の指定も必要
+    optional bool use_large_model_reconvert = 900;
+
+    // 大型モデルのモデルファイル (GGUF) のパス
+    //
+    // 既定の想定はNagamochi stage1。サーバは常にv3形式のプロンプトを送るため、指定できるのは
+    // v3形式互換モデルに限る (zenz-v2.5-medium等のv2形式モデルは非対応)
+    optional string large_model_weight_path = 901;
+
+    // 大型モデル再変換を実行するホットキー (候補表示中のみ有効)
+    //
+    // - Note: フィールドが無い場合は[Control] + [Alt] + [R]キー (Control+Alt+R)、空文字列の場合は無効
+    optional string large_model_reconvert_hotkey = 902;
 }
 
 // リクエスト用メッセージ

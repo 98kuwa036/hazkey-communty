@@ -275,6 +275,8 @@ class HazkeyState : public InputContextProperty {
      *  @param expand 境界を右へ広げる場合はtrue
      */
     void moveSegmentBoundary(bool expand);
+    /** @brief 大型モデルで再変換し、成功した場合だけ候補表示を差し替える */
+    void handleLargeModelReconvert();
     /** @brief 候補位置と学習データ削除可否を補助表示へ反映する
      *  @param candidateList 表示中の候補リスト
      */
@@ -346,6 +348,8 @@ class HazkeyState : public InputContextProperty {
     fcitx::Key deleteLearningHotkey_{"Control+D"};     ///< [Ctrl] + [D]学習データ削除ホットキー
     fcitx::Key kanaCycleHotkey_{"Muhenkan"};           ///< [無変換]カナ種切替ホットキー (無効なキーは無効化を表す)
     fcitx::Key undoCommitHotkey_{"Control+Alt+U"};     ///< [Ctrl] + [Alt] + [U]確定取消ホットキー (無効なキーは無効化を表す)
+    fcitx::Key largeModelReconvertHotkey_{"Control+Alt+R"};  ///< 大型モデル再変換ホットキー (無効なキーは無効化を表す)
+    bool largeModelReconvertEnabled_ = false;  ///< 大型モデル再変換が有効か (プロファイル由来)
     std::optional<hazkey::frontend::LastCommitWindow> lastCommit_;  ///< 直前全確定の取消窓 (1件のみ保持)
     bool lastCommitNeedsReport_ = false;  ///< 取消窓が確定後の周辺テキスト報告を待つか
     std::uint64_t surroundingReportSerial_ = 0;  ///< 周辺テキストの更新報告の通番

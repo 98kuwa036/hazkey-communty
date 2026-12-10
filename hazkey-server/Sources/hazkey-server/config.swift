@@ -524,6 +524,10 @@ class HazkeyServerConfig {
         newConf.zenzaiToggleHotkey = "Control+Alt+Z"
         newConf.kanaCycleHotkey = "Muhenkan"
         newConf.undoCommitHotkey = "Control+Alt+U"
+        // 大型モデル再変換は既定で無効とし、有効化にはモデルパスの指定も必要とする
+        newConf.useLargeModelReconvert = false
+        newConf.largeModelWeightPath = ""
+        newConf.largeModelReconvertHotkey = "Control+Alt+R"
         newConf.auxTextMode = Hazkey_Config_Profile.AuxTextMode.auxTextShowWhenCursorNotAtEnd
         newConf.suggestionListMode =
             Hazkey_Config_Profile.SuggestionListMode.suggestionListShowPredictiveResults
@@ -985,6 +989,16 @@ class HazkeyServerConfig {
         if !normalized.hasZenzaiCpuTiledMatmul {
             normalized.zenzaiCpuTiledMatmul = defaults.zenzaiCpuTiledMatmul
         }
+        if !normalized.hasUseLargeModelReconvert {
+            normalized.useLargeModelReconvert = defaults.useLargeModelReconvert
+        }
+        if !normalized.hasLargeModelWeightPath {
+            normalized.largeModelWeightPath = defaults.largeModelWeightPath
+        }
+        // 空文字列は大型モデル再変換の無効化を表すため、フィールドが無い場合だけ既定値で補う
+        if !normalized.hasLargeModelReconvertHotkey {
+            normalized.largeModelReconvertHotkey = defaults.largeModelReconvertHotkey
+        }
 
         try validateEnums(normalized)
         try validateRange(normalized.numSuggestions, field: "numSuggestions", range: 1...10)
@@ -1215,17 +1229,22 @@ class HazkeyServerConfig {
     ///   - rightContext: カーソル右側の文脈文字列 (接続単位の保持値)
     ///   - modelURL: 実体へ解決済みのモデルパス (nilは非対応扱い)
     ///   - sendsFullReadingForAlignment: 全文を送る場合に区切りを有効化する
+    ///   - forceRightContext: 右文脈設定が無効でも右文脈を渡す (大型モデル再変換用)
     /// - Returns: 変換要求に渡すv3モードを返す
+    /// - Note: forceRightContextは[zenzai_right_context]だけを迂回し、文脈モード
+    ///   ([zenzai_contextual_mode]) とモデル対応判定 (modelURL基準) は迂回しない
     static func makeZenzaiV3DependentMode(
         profile: Hazkey_Config_Profile,
         leftContext: String,
         rightContext: String,
         modelURL: URL?,
-        sendsFullReadingForAlignment: Bool = false
+        sendsFullReadingForAlignment: Bool = false,
+        forceRightContext: Bool = false
     ) -> ConvertRequestOptions.ZenzaiV3DependentMode {
         let supported = ZenzaiModelCapabilities.supportsRightContext(modelURL: modelURL)
         let rightSideContext: String? =
-            (profile.zenzaiRightContextEffective && profile.zenzaiContextualMode && supported
+            ((profile.zenzaiRightContextEffective || forceRightContext)
+                && profile.zenzaiContextualMode && supported
                 && !rightContext.isEmpty) ? rightContext : nil
         return ConvertRequestOptions.ZenzaiV3DependentMode(
             profile: profile.zenzaiProfile,
@@ -1264,12 +1283,14 @@ class HazkeyServerConfig {
     ///   - rightContext: カーソル右側の文脈文字列 (省略時は送らない)
     ///   - requestRichCandidates: リッチ候補要求の上書き (省略時は現設定を使用する)
     ///   - sendsFullReadingForAlignment: 全文を送る場合に区切りを有効化する
+    ///   - forceRightContext: 右文脈設定が無効でも右文脈を渡す (大型モデル再変換用)
     /// - Returns: 変換要求に渡すニューラル変換モードを返す
     func genZenzaiMode(
         leftContext: String,
         rightContext: String = "",
         requestRichCandidates: Bool? = nil,
-        sendsFullReadingForAlignment: Bool = false
+        sendsFullReadingForAlignment: Bool = false,
+        forceRightContext: Bool = false
     )
         -> ConvertRequestOptions.ZenzaiMode
     {
@@ -1278,7 +1299,8 @@ class HazkeyServerConfig {
             leftContext: leftContext,
             rightContext: rightContext,
             requestRichCandidates: requestRichCandidates,
-            sendsFullReadingForAlignment: sendsFullReadingForAlignment)
+            sendsFullReadingForAlignment: sendsFullReadingForAlignment,
+            forceRightContext: forceRightContext)
     }
 
     /// 1回の変換要求で使うニューラル変換の解決結果
@@ -1320,6 +1342,84 @@ class HazkeyServerConfig {
             deviceConfig: createDeviceConfig(deviceName: deviceName))
     }
 
+    /// 大型モデル再変換の要求1回分の解決結果
+    enum LargeModelReconvertSnapshot {
+        /// 大型モデルを使える (モデルパスは実体へ解決済み)
+        case ready(ZenzaiRequestSnapshot)
+        /// 大型モデルを使えない (理由はログと失敗応答に使う短い説明)
+        case unavailable(reason: String)
+    }
+
+    /// 大型モデル再変換用のスナップショットを作る
+    ///
+    /// 通常変換のスナップショットとは別に、大型モデルのパスで解決する
+    /// 右文脈・アラインメント区切りの能力判定は、呼び出し側がこのスナップショットの
+    /// 解決済みURLで行うため、メインモデルの能力を引き継がない
+    ///
+    /// 使える条件は次の全てを満たす場合に限る
+    /// - [use_large_model_reconvert]が有効
+    /// - Zenzai自体が有効 ([zenzai_enable]。全体の無効化を大型経路で迂回しない)
+    /// - [large_model_weight_path]が空でなく、通常ファイルとして読め、先頭がGGUFマジックである
+    /// - GGMLバックエンドデバイスが存在する
+    ///
+    /// ここでの検査は事前検査であり、GGUFとして壊れているファイルや対応外
+    /// アーキテクチャは変換エンジン側の読み込みで失敗し得る
+    /// その場合は呼び出し側が読み込み状態を照合して候補リストを差し替えない
+    ///
+    /// - Returns: 要求1回分の解決結果を返す
+    /// - Note: 推論期限の環境変数 (HAZKEY_ZENZAI_DEADLINE_MS) はプロセス全体に効くため、
+    ///   ここでは変更しない。期限が設定された環境では再変換も打ち切られ得る
+    func makeLargeModelReconvertSnapshot() -> LargeModelReconvertSnapshot {
+        let profile = currentProfile
+        guard profile.useLargeModelReconvertEffective else {
+            return .unavailable(reason: "Large model reconvert is disabled.")
+        }
+        guard profile.zenzaiEnable else {
+            return .unavailable(reason: "Zenzai is disabled.")
+        }
+        guard !ggmlBackendDevices.isEmpty else {
+            return .unavailable(reason: "No GGML backend device is available.")
+        }
+        let path = profile.largeModelWeightPathEffective
+        guard !path.isEmpty else {
+            return .unavailable(reason: "Large model weight path is not set.")
+        }
+        let modelURL = URL(fileURLWithPath: path)
+        guard Self.isReadableGGUFFile(modelURL) else {
+            hazkeyLog("Configured large model is not a readable GGUF file: \(modelURL.path)")
+            return .unavailable(reason: "Large model file is not a readable GGUF file.")
+        }
+        let deviceName =
+            profile.zenzaiBackendDeviceName.isEmpty
+            ? "CPU" : profile.zenzaiBackendDeviceName
+        return .ready(
+            .on(
+                resolvedModelURL: modelURL.resolvingSymlinksInPath(),
+                deviceConfig: createDeviceConfig(deviceName: deviceName)))
+    }
+
+    /// パスが読める通常ファイルで、先頭4バイトがGGUFマジックかを判定する
+    ///
+    /// シンボリックリンクは実体へ解決してから判定する
+    /// FIFO等の非正規ファイルを開いて読み取りでブロックしないよう、通常ファイルだけを対象にする
+    ///
+    /// - Parameter url: 判定対象のモデルパス
+    /// - Returns: 読めるGGUFファイルの場合にtrueを返す
+    static func isReadableGGUFFile(_ url: URL) -> Bool {
+        let resolvedURL = url.resolvingSymlinksInPath()
+        guard let values = try? resolvedURL.resourceValues(forKeys: [.isRegularFileKey]),
+            values.isRegularFile == true,
+            let handle = try? FileHandle(forReadingFrom: resolvedURL)
+        else {
+            return false
+        }
+        defer { try? handle.close() }
+        guard let magic = try? handle.read(upToCount: 4), magic.count == 4 else {
+            return false
+        }
+        return magic == Data("GGUF".utf8)
+    }
+
     /// スナップショットから変換要求用のニューラル変換モードを生成する
     ///
     /// 同じ要求の中で判定とモード生成に同じスナップショットを使い、リンク解決とデバイス列挙の重複を避ける
@@ -1330,13 +1430,15 @@ class HazkeyServerConfig {
     ///   - rightContext: カーソル右側の文脈文字列 (省略時は送らない)
     ///   - requestRichCandidates: リッチ候補要求の上書き (省略時は現設定を使用する)
     ///   - sendsFullReadingForAlignment: 全文を送る場合に区切りを有効化する
+    ///   - forceRightContext: 右文脈設定が無効でも右文脈を渡す (大型モデル再変換用)
     /// - Returns: 変換要求に渡すニューラル変換モードを返す
     func genZenzaiMode(
         snapshot: ZenzaiRequestSnapshot,
         leftContext: String,
         rightContext: String = "",
         requestRichCandidates: Bool? = nil,
-        sendsFullReadingForAlignment: Bool = false
+        sendsFullReadingForAlignment: Bool = false,
+        forceRightContext: Bool = false
     ) -> ConvertRequestOptions.ZenzaiMode {
         switch snapshot {
         case .off:
@@ -1353,7 +1455,8 @@ class HazkeyServerConfig {
                         leftContext: leftContext,
                         rightContext: rightContext,
                         modelURL: resolvedModelURL,
-                        sendsFullReadingForAlignment: sendsFullReadingForAlignment
+                        sendsFullReadingForAlignment: sendsFullReadingForAlignment,
+                        forceRightContext: forceRightContext
                     )),
                 deviceConfig: deviceConfig,
                 // 再帰型モデル (Nagamochi) の訂正履歴は学習データと同じ場所に置く (再帰型でないモデルでは変換エンジンが使わない)
@@ -1747,6 +1850,28 @@ extension Hazkey_Config_Profile {
     /// 旧設定または項目欠落時は既定の無効として扱う
     var zenzaiCpuTiledMatmulEffective: Bool {
         hasZenzaiCpuTiledMatmul ? zenzaiCpuTiledMatmul : false
+    }
+    /// 大型モデル再変換設定[use_large_model_reconvert]の実効値である
+    ///
+    /// 旧設定または項目欠落時は既定の無効として扱う
+    var useLargeModelReconvertEffective: Bool {
+        hasUseLargeModelReconvert ? useLargeModelReconvert : false
+    }
+
+    /// 大型モデルのモデルファイルパス[large_model_weight_path]の実効値である
+    ///
+    /// 旧設定または項目欠落時は未設定 (空文字列) として扱う
+    /// 指定できるのはv3形式互換モデルに限る (サーバは常にv3形式のプロンプトを送るため)
+    var largeModelWeightPathEffective: String {
+        hasLargeModelWeightPath ? largeModelWeightPath : ""
+    }
+
+    /// 大型モデル再変換ホットキー[large_model_reconvert_hotkey]の実効値である
+    ///
+    /// 項目欠落時は[Control] + [Alt] + [R]キーとし、空文字列は無効化を表す
+    /// サーバはこの値で判定せず、フロントエンドが候補表示中の判定に使う
+    var largeModelReconvertHotkeyEffective: String {
+        hasLargeModelReconvertHotkey ? largeModelReconvertHotkey : "Control+Alt+R"
     }
 
     /// テンキーの入力設定[keypad_input_mode]の実効値である
