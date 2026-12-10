@@ -9,9 +9,11 @@ SRC=/src
 WORK=/home/builder/work
 
 # --- 1. system dependencies (JINLON pacman equivalents) ---
+# qt6-declarative is needed at runtime by lupdate (libQt6Qml) during the
+# hazkey-settings translation step; JINLON has it installed.
 pacman -Syu --noconfirm --needed \
   base-devel git cmake ninja \
-  qt6-base qt6-tools fcitx5 protobuf \
+  qt6-base qt6-tools qt6-declarative fcitx5 protobuf \
   shaderc vulkan-headers vulkan-icd-loader spirv-headers \
   gettext pkgconf libarchive curl unzip gnupg zstd ncurses
 
