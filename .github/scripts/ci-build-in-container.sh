@@ -13,7 +13,7 @@ pacman -Syu --noconfirm --needed \
   base-devel git cmake ninja \
   qt6-base qt6-tools fcitx5 protobuf \
   shaderc vulkan-headers vulkan-icd-loader spirv-headers \
-  gettext pkgconf libarchive curl unzip gnupg zstd
+  gettext pkgconf libarchive curl unzip gnupg zstd ncurses
 
 # --- 2. Swift 6.2.3 ubuntu24.04 toolchain (same as JINLON ~/tools/swift) ---
 SWIFT_URL=https://download.swift.org/swift-6.2.3-release/ubuntu2404/swift-6.2.3-RELEASE/swift-6.2.3-RELEASE-ubuntu24.04.tar.gz
@@ -36,17 +36,21 @@ mkdir -p /opt/swift
 tar -xzf swift.tar.gz --strip-components=1 -C /opt/swift
 
 # --- 3. Ubuntu library shim for the Swift toolchain (mirrors setup5.sh) ---
-# NOTE: bsdtar extracts a .deb into a per-package subdirectory (xml2/, icu/),
-# so locate the libraries with find instead of assuming a fixed path.
-# (The same quirk exists in JINLON's setup5.sh: its cp lines failed and the
-# shim was populated by copying from ubuntu-libs/{xml2,icu}/... afterwards.)
-mkdir -p /opt/swift-shim/lib /tmp/debs/x
+# NOTE: do not rely on bsdtar's .deb handling here: its extraction layout
+# differs between libarchive builds (on JINLON the .so files ended up under
+# ubuntu-libs/{xml2,icu}/usr/... and setup5.sh's fixed-path cp failed; in
+# this container bsdtar produced no .so files at all). Unpack the ar layer
+# and the data tar explicitly instead, then locate libraries with find.
+mkdir -p /opt/swift-shim/lib /tmp/debs/root
 cd /tmp/debs
 curl -fLO https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3_amd64.deb
 curl -fLO https://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3_amd64.deb
-for d in *.deb; do bsdtar -xf "$d" -C x; done
-find x -name 'libxml2.so.2*' -exec cp -a {} /opt/swift-shim/lib/ \;
-find x -name 'libicu*.so.74*' -exec cp -a {} /opt/swift-shim/lib/ \;
+for d in *.deb; do
+  rm -rf debx && mkdir debx
+  (cd debx && ar x "../$d" && tar -xf data.tar.* -C /tmp/debs/root)
+done
+find root -name 'libxml2.so.2*' -print -exec cp -a {} /opt/swift-shim/lib/ \;
+find root -name 'libicu*.so.74*' -print -exec cp -a {} /opt/swift-shim/lib/ \;
 ls -la /opt/swift-shim/lib/
 export LD_LIBRARY_PATH=/opt/swift-shim/lib
 export PATH=/opt/swift/usr/bin:$PATH
