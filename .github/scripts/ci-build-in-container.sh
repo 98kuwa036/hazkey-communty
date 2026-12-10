@@ -57,6 +57,12 @@ find root -name 'libicu*.so.74*' -print -exec cp -a {} /opt/swift-shim/lib/ \;
 # tools/lib solves this with alias symlinks; mirror them exactly.
 ln -sf /usr/lib/libncursesw.so.6 /opt/swift-shim/lib/libncurses.so.6
 ln -sf /usr/lib/libtinfo.so.6 /opt/swift-shim/lib/libtinfo.so.6
+# The shim aliases only help processes that inherit LD_LIBRARY_PATH. The
+# SwiftPM link task's swiftc did not see it (compile tasks run
+# swift-frontend, which has no ncurses dependency, so this stayed hidden
+# until the final link in run 6). Put the alias where the loader always
+# looks, independent of the environment.
+ln -sf libncursesw.so.6 /usr/lib/libncurses.so.6
 ls -la /opt/swift-shim/lib/
 export LD_LIBRARY_PATH=/opt/swift-shim/lib
 export PATH=/opt/swift/usr/bin:$PATH
@@ -64,6 +70,16 @@ swift --version
 if ldd /opt/swift/usr/bin/swift-build | grep -q "not found"; then
   ldd /opt/swift/usr/bin/swift-build
   echo "Swift toolchain has unresolved libraries" >&2
+  exit 1
+fi
+
+# swiftc (the driver) is the binary that links libncurses.so.6. Prove it
+# starts with an empty environment, the way the SwiftPM link task spawns
+# it, so a loader problem fails here in seconds instead of after the
+# full compile.
+if ! env -i /opt/swift/usr/bin/swiftc --version >/dev/null 2>&1; then
+  env -i ldd /opt/swift/usr/bin/swiftc || true
+  echo "swiftc does not start in a clean environment" >&2
   exit 1
 fi
 
