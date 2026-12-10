@@ -138,6 +138,8 @@ class ProtocolHandler {
             response = state.serverConfig.toggleZenzai()
             // 無効から有効へ戻した時に、以前の固定を復活させない
             state.releaseStalePin(for: state.composingText.value)
+        case .reconvertWithLargeModel:
+            response = state.reconvertWithLargeModel()
         case .commitComposition(let req):
             response = state.commitComposition(
                 kind: req.kind, candidateIndex: Int(req.candidateIndex),

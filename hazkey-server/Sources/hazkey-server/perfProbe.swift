@@ -144,6 +144,7 @@ final class PerfProbe: @unchecked Sendable {
         case .deleteLearningEntries: return "deleteLearningEntries"
         case .deleteCandidateLearningData: return "deleteCandidateLearningData"
         case .toggleZenzai: return "toggleZenzai"
+        case .reconvertWithLargeModel: return "reconvertWithLargeModel"
         case .commitComposition: return "commitComposition"
         case .undoLastCommit: return "undoLastCommit"
         case .unpinCandidate: return "unpinCandidate"
