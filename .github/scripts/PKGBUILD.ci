@@ -1,0 +1,31 @@
+# Maintainer: local build for JINLON (claude) — CI trial variant.
+# Mirrors /home/claude/src/pkg-community/PKGBUILD (production), with paths
+# rewritten to the CI container layout (/home/builder/work).
+pkgname=fcitx5-hazkey-community-local
+pkgver=0.2.50
+pkgrel=4
+pkgdesc="Japanese input method for fcitx5 (presire/hazkey-community 0.2.50 + local date-format-preference, symbol-annotation and typo-correction (dakuten, small-kana, sokuon, yotsugana) patches); coexists with fcitx5-hazkey-local [CI trial build]"
+arch=(x86_64)
+url="https://github.com/presire/hazkey-community"
+license=(MIT)
+depends=("fcitx5>=5.0.4" "qt6-base" "libprotobuf-lite.so")
+optdepends=("vulkan-icd-loader: Zenzai Vulkan Backend")
+provides=("fcitx5-hazkey-community")
+conflicts=("fcitx5-hazkey-community")
+options=("!debug")
+source=()
+
+build() {
+    export PATH=/opt/swift/usr/bin:$PATH
+    export LD_LIBRARY_PATH=/opt/swift-shim/lib:/usr/lib/libfakeroot
+    cd /home/builder/work/build-pkg
+    ninja -j"$(nproc)"
+}
+
+package() {
+    export PATH=/opt/swift/usr/bin:$PATH
+    export LD_LIBRARY_PATH=/opt/swift-shim/lib:/usr/lib/libfakeroot
+    cd /home/builder/work/build-pkg
+    DESTDIR="$pkgdir" ninja install
+    install -Dm644 /home/builder/work/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

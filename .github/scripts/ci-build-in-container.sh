@@ -1,0 +1,92 @@
+#!/bin/bash
+# CI trial: reproduce the JINLON local build of fcitx5-hazkey-community-local
+# inside an Arch Linux container and produce the .pkg.tar.zst in /src/out.
+# Mirrors: ~/tools/setup1/2/4/5.sh (toolchain), PRESIRE_STEP3_RECORD (configure
+# recipe + PKGBUILD shape). Runs as root; the build itself runs as "builder".
+set -euxo pipefail
+
+SRC=/src
+WORK=/home/builder/work
+
+# --- 1. system dependencies (JINLON pacman equivalents) ---
+pacman -Syu --noconfirm --needed \
+  base-devel git cmake ninja \
+  qt6-base qt6-tools fcitx5 protobuf \
+  shaderc vulkan-headers vulkan-icd-loader spirv-headers \
+  gettext pkgconf libarchive curl unzip gnupg zstd
+
+# --- 2. Swift 6.2.3 ubuntu24.04 toolchain (same as JINLON ~/tools/swift) ---
+SWIFT_URL=https://download.swift.org/swift-6.2.3-release/ubuntu2404/swift-6.2.3-RELEASE/swift-6.2.3-RELEASE-ubuntu24.04.tar.gz
+cd /tmp
+curl -fL --retry 5 --retry-all-errors -o swift.tar.gz "$SWIFT_URL"
+curl -fL --retry 5 --retry-all-errors -o swift.tar.gz.sig "$SWIFT_URL.sig"
+curl -fsSL --compressed --retry 5 --retry-all-errors \
+  -o swift-keys.asc https://www.swift.org/keys/all-keys.asc
+export GNUPGHOME="$(mktemp -d)"
+gpg --batch --quiet --import swift-keys.asc
+gpg --batch --status-fd 1 --verify swift.tar.gz.sig swift.tar.gz \
+  > swift-verify.status 2>/dev/null || true
+cat swift-verify.status
+if grep -Eq '^\[GNUPG:\] (BADSIG|ERRSIG|REVKEYSIG|NO_PUBKEY)' swift-verify.status; then
+  echo "Swift toolchain signature verification failed" >&2
+  exit 1
+fi
+grep -Eq '^\[GNUPG:\] VALIDSIG .* 52BB7E3DE28A71BE22EC05FFEF80A866B47A981F$' swift-verify.status
+mkdir -p /opt/swift
+tar -xzf swift.tar.gz --strip-components=1 -C /opt/swift
+
+# --- 3. Ubuntu library shim for the Swift toolchain (mirrors setup5.sh) ---
+mkdir -p /opt/swift-shim/lib /tmp/debs/x
+cd /tmp/debs
+curl -fLO https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3_amd64.deb
+curl -fLO https://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3_amd64.deb
+for d in *.deb; do bsdtar -xf "$d" -C x; done
+cp -a x/usr/lib/x86_64-linux-gnu/libxml2.so.2* /opt/swift-shim/lib/
+cp -a x/usr/lib/x86_64-linux-gnu/libicu*.so.74* /opt/swift-shim/lib/
+export LD_LIBRARY_PATH=/opt/swift-shim/lib
+export PATH=/opt/swift/usr/bin:$PATH
+swift --version
+if ldd /opt/swift/usr/bin/swift-build | grep -q "not found"; then
+  ldd /opt/swift/usr/bin/swift-build
+  echo "Swift toolchain has unresolved libraries" >&2
+  exit 1
+fi
+
+# --- 4. builder user + writable copy of the checkout ---
+useradd -m builder
+mkdir -p "$WORK"
+cp -a "$SRC"/. "$WORK"/
+chown -R builder:builder /home/builder
+
+# --- 5. configure + build (as builder; production recipe) ---
+runuser -u builder -- env \
+  PATH=/opt/swift/usr/bin:/usr/bin:/bin \
+  LD_LIBRARY_PATH=/opt/swift-shim/lib \
+  GGML_VULKAN_SHADER_MAX_PARALLEL=1 \
+  bash -euxo pipefail -c '
+    cd /home/builder/work
+    git config --global --add safe.directory "*"
+    # upstream CI workaround for some Qt6 versions (no-op if pattern absent)
+    sed -i "s/Qt::Orientation::/Qt::/g" hazkey-settings/mainwindow.ui
+    cmake -S . -B build-pkg -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/usr \
+      -DProtobuf_USE_STATIC_LIBS=OFF
+    ninja -C build-pkg -j"$(nproc)"
+  '
+
+# --- 6. makepkg (as builder; PKGBUILD mirrors the production one) ---
+runuser -u builder -- env \
+  PATH=/opt/swift/usr/bin:/usr/bin:/bin \
+  LD_LIBRARY_PATH=/opt/swift-shim/lib \
+  bash -euxo pipefail -c '
+    mkdir -p /home/builder/pkgbuild
+    cp /home/builder/work/.github/scripts/PKGBUILD.ci /home/builder/pkgbuild/PKGBUILD
+    cd /home/builder/pkgbuild
+    makepkg --noconfirm
+  '
+
+# --- 7. hand the package back to the workspace for upload-artifact ---
+mkdir -p "$SRC/out"
+cp /home/builder/pkgbuild/*.pkg.tar.zst "$SRC/out/"
+ls -la "$SRC/out/"
