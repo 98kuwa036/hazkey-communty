@@ -51,6 +51,10 @@ for d in *.deb; do
 done
 find root -name 'libxml2.so.2*' -print -exec cp -a {} /opt/swift-shim/lib/ \;
 find root -name 'libicu*.so.74*' -print -exec cp -a {} /opt/swift-shim/lib/ \;
+# Arch has no libncurses.so.6 (only the wide-char libncursesw.so.6). JINLON's
+# tools/lib solves this with alias symlinks; mirror them exactly.
+ln -sf /usr/lib/libncursesw.so.6 /opt/swift-shim/lib/libncurses.so.6
+ln -sf /usr/lib/libtinfo.so.6 /opt/swift-shim/lib/libtinfo.so.6
 ls -la /opt/swift-shim/lib/
 export LD_LIBRARY_PATH=/opt/swift-shim/lib
 export PATH=/opt/swift/usr/bin:$PATH
