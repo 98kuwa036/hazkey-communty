@@ -72,6 +72,7 @@ nonisolated enum Hazkey_StatusCode: SwiftProtobuf.Enum, Swift.CaseIterable {
 /// フロントエンド (Fcitx 5 / IBus) と設定GUIは、UNIXドメインソケットで4バイト (ビッグエンディアン) の長さに続けてこのメッセージを送る
 ///
 /// - Note: フィールド番号は、1〜99が入力・変換用のコマンド (hazkey.commands)、100以降が設定用のコマンド (hazkey.config)
+/// - Note: 900番台は自前フォークの追加コマンド用に予約し、上流 (presire) の連番帯とは衝突しないようにする
 nonisolated struct Hazkey_RequestEnvelope: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -314,6 +315,15 @@ nonisolated struct Hazkey_RequestEnvelope: Sendable {
     set {payload = .undoLastCommit(newValue)}
   }
 
+  /// 大型モデルで再変換して候補リストを作り直す (自前追加)
+  var reconvertWithLargeModel: Hazkey_Commands_ReconvertWithLargeModel {
+    get {
+      if case .reconvertWithLargeModel(let v)? = payload {return v}
+      return Hazkey_Commands_ReconvertWithLargeModel()
+    }
+    set {payload = .reconvertWithLargeModel(newValue)}
+  }
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   /// 実行するコマンド (いずれか1つ)
@@ -370,6 +380,8 @@ nonisolated struct Hazkey_RequestEnvelope: Sendable {
     case commitComposition(Hazkey_Commands_CommitComposition)
     /// 直前の全確定を取り消して確定前の入力状態へ戻す
     case undoLastCommit(Hazkey_Commands_UndoLastCommit)
+    /// 大型モデルで再変換して候補リストを作り直す (自前追加)
+    case reconvertWithLargeModel(Hazkey_Commands_ReconvertWithLargeModel)
 
   }
 
@@ -556,7 +568,7 @@ nonisolated extension Hazkey_StatusCode: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Hazkey_RequestEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".RequestEnvelope"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}new_composing_text\0\u{3}set_context\0\u{3}input_char\0\u{3}modifier_event\0\u{3}move_cursor\0\u{3}prefix_complete\0\u{3}delete_left\0\u{3}delete_right\0\u{3}get_composing_string\0\u{3}get_hiragana_with_cursor\0\u{3}get_candidates\0\u{3}get_current_input_mode\0\u{3}save_learning_data\0\u{3}adjust_clause_boundary\0\u{3}accept_prediction\0\u{3}delete_candidate_learning_data\0\u{3}toggle_zenzai\0\u{3}commit_composition\0\u{3}undo_last_commit\0\u{4}Q\u{1}get_config\0\u{3}set_config\0\u{3}get_default_profile\0\u{3}clear_all_history\0\u{3}reload_zenzai_model\0\u{3}get_learning_history\0\u{3}delete_learning_entries\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}new_composing_text\0\u{3}set_context\0\u{3}input_char\0\u{3}modifier_event\0\u{3}move_cursor\0\u{3}prefix_complete\0\u{3}delete_left\0\u{3}delete_right\0\u{3}get_composing_string\0\u{3}get_hiragana_with_cursor\0\u{3}get_candidates\0\u{3}get_current_input_mode\0\u{3}save_learning_data\0\u{3}adjust_clause_boundary\0\u{3}accept_prediction\0\u{3}delete_candidate_learning_data\0\u{3}toggle_zenzai\0\u{3}commit_composition\0\u{3}undo_last_commit\0\u{4}Q\u{1}get_config\0\u{3}set_config\0\u{3}get_default_profile\0\u{3}clear_all_history\0\u{3}reload_zenzai_model\0\u{3}get_learning_history\0\u{3}delete_learning_entries\0\u{4}Z\u{c}reconvert_with_large_model\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -902,6 +914,19 @@ nonisolated extension Hazkey_RequestEnvelope: SwiftProtobuf.Message, SwiftProtob
           self.payload = .deleteLearningEntries(v)
         }
       }()
+      case 900: try {
+        var v: Hazkey_Commands_ReconvertWithLargeModel?
+        var hadOneofValue = false
+        if let current = self.payload {
+          hadOneofValue = true
+          if case .reconvertWithLargeModel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.payload = .reconvertWithLargeModel(v)
+        }
+      }()
       default: break
       }
     }
@@ -1016,6 +1041,10 @@ nonisolated extension Hazkey_RequestEnvelope: SwiftProtobuf.Message, SwiftProtob
     case .deleteLearningEntries?: try {
       guard case .deleteLearningEntries(let v)? = self.payload else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 106)
+    }()
+    case .reconvertWithLargeModel?: try {
+      guard case .reconvertWithLargeModel(let v)? = self.payload else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 900)
     }()
     case nil: break
     }

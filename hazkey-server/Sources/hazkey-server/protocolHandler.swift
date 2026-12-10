@@ -131,6 +131,8 @@ class ProtocolHandler {
             response = state.deleteCandidateLearningData(candidateIndex: Int(req.index))
         case .toggleZenzai:
             response = state.serverConfig.toggleZenzai()
+        case .reconvertWithLargeModel:
+            response = state.reconvertWithLargeModel()
         case .commitComposition(let req):
             response = state.commitComposition(
                 kind: req.kind, candidateIndex: Int(req.candidateIndex),

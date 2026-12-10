@@ -3,7 +3,7 @@
 # rewritten to the CI container layout (/home/builder/work).
 pkgname=fcitx5-hazkey-community-local
 pkgver=0.2.50
-pkgrel=4
+pkgrel=5
 pkgdesc="Japanese input method for fcitx5 (presire/hazkey-community 0.2.50 + local date-format-preference, symbol-annotation and typo-correction (dakuten, small-kana, sokuon, yotsugana) patches); coexists with fcitx5-hazkey-local [CI trial build]"
 arch=(x86_64)
 url="https://github.com/presire/hazkey-community"

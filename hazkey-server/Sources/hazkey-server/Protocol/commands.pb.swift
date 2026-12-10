@@ -550,6 +550,24 @@ nonisolated struct Hazkey_Commands_ToggleZenzaiResult: Sendable {
   init() {}
 }
 
+/// 現在の組成を、大型モデル (第二意見用モデル) で再変換して候補リストを作り直す
+///
+/// 通常変換は現行の軽量モデルのまま、ユーザーがホットキーで明示的に呼んだ時だけ大型モデルを使う
+/// 大型モデルはプロファイルの[large_model_weight_path]で指定し、[use_large_model_reconvert]が有効な場合だけ動作する
+///
+/// - Note: 結果は通常の候補リスト (CandidatesResult) として返り、表示中の候補リストを差し替える
+/// - Note: 大型モデルが未設定・不在・読み込み失敗の場合は、候補リストを差し替えず現在のリストをそのまま返す
+/// - Note: 再変換は専用セッションで実行し、訂正履歴は記録しない
+nonisolated struct Hazkey_Commands_ReconvertWithLargeModel: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
 /// 文字列の戻り値
 nonisolated struct Hazkey_Commands_Text: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -1386,6 +1404,25 @@ nonisolated extension Hazkey_Commands_ToggleZenzaiResult: SwiftProtobuf.Message,
 
   static func ==(lhs: Hazkey_Commands_ToggleZenzaiResult, rhs: Hazkey_Commands_ToggleZenzaiResult) -> Bool {
     if lhs.enabled != rhs.enabled {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hazkey_Commands_ReconvertWithLargeModel: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = _protobuf_package + ".ReconvertWithLargeModel"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: Hazkey_Commands_ReconvertWithLargeModel, rhs: Hazkey_Commands_ReconvertWithLargeModel) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
