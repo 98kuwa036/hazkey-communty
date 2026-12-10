@@ -3,7 +3,7 @@ name: Build Arch Package
 on:
   workflow_dispatch:
   push:
-    branches: [step2-datefmt-symbolannot]
+    branches: [step2-datefmt-symbolannot, ci-diag-643, ci-diag-643-b]
 
 permissions:
   contents: read
