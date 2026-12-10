@@ -1,0 +1,36 @@
+name: Build Arch Package (CI trial)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  build-arch-package:
+    name: Arch package build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Build package in Arch Linux container
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/src \
+            -w /src \
+            archlinux:latest \
+            bash .github/scripts/ci-build-in-container.sh
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fcitx5-hazkey-community-local-pkg
+          path: out/*.pkg.tar.zst
+          if-no-files-found: error
