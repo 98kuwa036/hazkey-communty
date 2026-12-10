@@ -17,8 +17,8 @@ pacman -Syu --noconfirm --needed \
   shaderc vulkan-headers vulkan-icd-loader spirv-headers \
   gettext pkgconf libarchive curl unzip gnupg zstd ncurses
 
-# --- 2. Swift 6.4.2 ubuntu24.04 toolchain (upstream CI version; round-2 trial, production JINLON stays on 6.2.3) ---
-SWIFT_URL=https://download.swift.org/swift-6.4.2-release/ubuntu2404/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-ubuntu24.04.tar.gz
+# --- 2. Swift 6.4.3 ubuntu24.04 toolchain (reproducibility diagnostic; production CI stays on 6.4.2) ---
+SWIFT_URL=https://download.swift.org/swift-6.4.3-release/ubuntu2404/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE-ubuntu24.04.tar.gz
 cd /tmp
 curl -fL --retry 5 --retry-all-errors -o swift.tar.gz "$SWIFT_URL"
 curl -fL --retry 5 --retry-all-errors -o swift.tar.gz.sig "$SWIFT_URL.sig"
