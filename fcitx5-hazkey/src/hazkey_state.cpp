@@ -409,6 +409,18 @@ void HazkeyState::preeditKeyEvent(
         return event.filterAndAccept();
     }
 
+    // 大型モデル再変換は組成中 (サジェスト表示中を含む) でも判定する
+    // 組成が無い時はこの経路自体に入らないため、アプリケーションのキーを奪わない
+    // 無効時は判定せず従来処理へ流す
+    if (largeModelReconvertEnabled_ && largeModelReconvertHotkey_.isValid() &&
+        key.check(largeModelReconvertHotkey_)) {
+        // 最新の組成と候補リストで再変換するため、保留中の表示更新を先に反映する
+        // 失敗時はこの表示がそのまま維持される
+        flushPendingRefresh();
+        handleLargeModelReconvert();
+        return event.filterAndAccept();
+    }
+
     switch (keysym) {
         // テンキーで数値を入力した後に、テンキーの[Enter]でも確定できるようにする
         case FcitxKey_Return:
@@ -621,8 +633,8 @@ void HazkeyState::candidateKeyEvent(
         return event.filterAndAccept();
     }
 
-    // 大型モデル再変換は候補表示中 (この経路) でのみ判定する
-    // グローバル判定に置くと、候補が無いときもアプリケーションのキーを奪ってしまう
+    // 大型モデル再変換は候補表示中 (この経路) と組成中 (preeditKeyEvent) で判定する
+    // グローバル判定に置くと、組成も候補も無いときもアプリケーションのキーを奪ってしまう
     // 無効時は判定せず素通しする
     if (largeModelReconvertEnabled_ && largeModelReconvertHotkey_.isValid() &&
         key.check(largeModelReconvertHotkey_)) {
