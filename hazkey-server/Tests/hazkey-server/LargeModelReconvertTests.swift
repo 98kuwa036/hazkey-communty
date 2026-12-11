@@ -1,4 +1,5 @@
 import Foundation
+import KanaKanjiConverterModule
 import XCTest
 
 @testable import hazkey_server
@@ -243,5 +244,29 @@ final class LargeModelReconvertTests: HazkeyTestCase {
             PerfProbe.payloadType(
                 .reconvertWithLargeModel(Hazkey_Commands_ReconvertWithLargeModel())),
             "reconvertWithLargeModel")
+    }
+
+    // MARK: - 学習メモリの分離
+
+    /// 学習メモリは全セッション共有のため、専用セッションだけでは
+    /// 学習済み候補が大型モデル再変換の1位に固定されてしまう。
+    /// 大型モデルの要求オプションからは学習を一切外すことを固定する。
+    /// (実モデルで学習固定が解けることはステージング検証で扱う)
+    func testLargeModelOptionsAreIsolatedFromLearning() {
+        let config = HazkeyServerConfig()
+        config.currentProfile = HazkeyServerConfig.genDefaultConfig()
+        config.currentProfile.useInputHistory = true
+        config.currentProfile.stopStoreNewHistory = false
+        var options = config.genBaseConvertRequestOptions()
+        // 前提: 通常変換では学習が効く設定になっている
+        XCTAssertEqual(options.learningType, .inputAndOutput)
+        options.zenzaiMode.protectedLearnedWords = [
+            .init(ruby: "キカン", word: "機関")
+        ]
+
+        HazkeyServerState.isolateLargeModelOptionsFromLearning(&options)
+
+        XCTAssertEqual(options.learningType, .nothing)
+        XCTAssertTrue(options.zenzaiMode.protectedLearnedWords.isEmpty)
     }
 }
