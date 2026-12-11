@@ -2787,6 +2787,20 @@ class HazkeyServerState {
         }
     }
 
+    /// 大型モデル再変換の変換要求から学習の影響を取り除く
+    ///
+    /// 学習メモリは全セッション共有であり、専用セッションで分離しても
+    /// 通常変換と同じ学習ブーストが大型モデル側に効いてしまう。
+    /// 学習済み候補が1位に固定されると第二意見にならないため、
+    /// 大型モデル再変換では学習を一切使わず、保護学習語も渡さない。
+    /// ユーザ辞書の注入は変換エンジン側の別経路であり、ここでは触らない。
+    static func isolateLargeModelOptionsFromLearning(
+        _ options: inout ConvertRequestOptions
+    ) {
+        options.learningType = .nothing
+        options.zenzaiMode.protectedLearnedWords = []
+    }
+
     /// 変換エンジンで候補を生成し、クライアント向けの候補リストとサーバ側の候補リストを作る
     ///
     /// 処理の流れは次の通り
@@ -2904,6 +2918,14 @@ class HazkeyServerState {
             zenzaiSnapshot = largeSnapshot
             isLargeModel = true
         }
+        // 大型モデル再変換の要求は変換エンジン全体の学習設定を
+        // 一時的に「学習を使わない」へ切り替えるため、要求が終わったら
+        // 通常の設定へ戻す (確定時の通常学習と学習注釈を従来どおりにする)
+        defer {
+            if isLargeModel {
+                shared.syncConverterLearningConfig()
+            }
+        }
         let zenzai: String
         let alignmentApplies: Bool
         switch zenzaiSnapshot {
@@ -2930,7 +2952,10 @@ class HazkeyServerState {
             // 大型モデル再変換では右文脈設定が無効でも右文脈を渡す
             // (文脈モードとモデル対応判定はgenZenzaiMode側で従来どおり効く)
             forceRightContext: isLargeModel)
-        if zenzai == "on", serverConfig.currentProfile.useInputHistory {
+        if isLargeModel {
+            // 第二意見の独立性のため、学習メモリと保護学習語を大型モデルへ持ち込まない
+            Self.isolateLargeModelOptionsFromLearning(&options)
+        } else if zenzai == "on", serverConfig.currentProfile.useInputHistory {
             options.zenzaiMode.protectedLearnedWords = shared.protectedLearnedWords.words(
                 forLeftContext: zenzaiLeftContextForModel)
         }
@@ -3314,6 +3339,13 @@ class HazkeyServerState {
                     }
                 }
             }
+        }
+
+        if isLargeModel {
+            // 学習注釈の照会 (保存前の学習を含む) と、その後の確定学習を
+            // 従来どおり効かせるため、注釈付けの前に学習設定を戻す
+            // (関数終了時のdeferでも戻すため、早期リターン時も取り残さない)
+            shared.syncConverterLearningConfig()
         }
 
         // ここで削除可能の注釈を付ける
