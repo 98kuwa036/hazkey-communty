@@ -4318,7 +4318,9 @@ class HazkeyServerState {
     func reconvertWithLargeModel() -> Hazkey_ResponseEnvelope {
         settlePendingCommit()
         func failure(_ reason: String) -> Hazkey_ResponseEnvelope {
-            Hazkey_ResponseEnvelope.with {
+            // 無言で失敗すると実打鍵時の切り分けができないため、理由を必ずログへ残す
+            hazkeyLog("[hazkey] Large model reconvert failed: \(reason)")
+            return Hazkey_ResponseEnvelope.with {
                 $0.status = .failed
                 $0.errorMessage = reason
                 $0.candidates = currentCandidatesResult ?? Hazkey_Commands_CandidatesResult.with {
@@ -4359,7 +4361,6 @@ class HazkeyServerState {
             is_suggest: false, appliesTypoTimeBudget: false, mode: .largeModel(snapshot))
         guard loadVerified, !candidatesResult.candidates.isEmpty else {
             restoreCurrentState()
-            hazkeyLog("[hazkey] Large model reconvert failed; keeping current candidates")
             return failure(
                 "Large model failed to load; keeping the current candidate list.")
         }
