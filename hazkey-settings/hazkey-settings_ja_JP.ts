@@ -1764,5 +1764,61 @@ Do you want to preserve it before downloading a new one?</source>
         <source>Loading default configuration...</source>
         <translation>既定の設定を読み込み中...</translation>
     </message>
+    <message>
+        <source>Date and Symbol Display</source>
+        <translation>日付と記号の表示</translation>
+    </message>
+    <message>
+        <source>Preferred date format</source>
+        <translation>日付候補の優先書式</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>Month/day first</source>
+        <translation>月/日を優先</translation>
+    </message>
+    <message>
+        <source>Weekday first</source>
+        <translation>曜日付きを優先</translation>
+    </message>
+    <message>
+        <source>Show symbol name annotations</source>
+        <translation>記号名の注釈を表示</translation>
+    </message>
+    <message>
+        <source>Large model reconversion</source>
+        <translation>大型モデル再変換</translation>
+    </message>
+    <message>
+        <source>Large model weight path</source>
+        <translation>大型モデルの重みパス</translation>
+    </message>
+    <message>
+        <source>Large model reconversion hotkey</source>
+        <translation>大型モデル再変換ホットキー</translation>
+    </message>
+    <message>
+        <source>Chooses which date format is listed first among the relative date candidates (for example for &quot;kyou&quot;).</source>
+        <translation>相対日付候補 (「きょう」など) の中で、どの書式を先頭に並べるかを選びます。</translation>
+    </message>
+    <message>
+        <source>Annotates hard-to-tell single-symbol candidates with the symbol name (for example full-width vs half-width hyphen).</source>
+        <translation>見分けにくい単独記号の候補へ、記号名の注釈を付けます (例: 全角ハイフンと半角ハイフンの区別)。</translation>
+    </message>
+    <message>
+        <source>Rebuilds the candidate list with a second-opinion model when the hotkey is pressed while candidates are shown. Requires the large model weight path below.</source>
+        <translation>候補表示中にホットキーを押すと、第二意見用モデルで候補リストを作り直します。下の大型モデルの重みパスの指定が必要です。</translation>
+    </message>
+    <message>
+        <source>Path to the second-opinion model file (GGUF, v3-format compatible, for example Nagamochi stage1).</source>
+        <translation>第二意見用モデルファイル (GGUF、v3形式互換、例: Nagamochi stage1) のパスです。</translation>
+    </message>
+    <message>
+        <source>Hotkey that rebuilds the candidate list with the large model. Clear it to disable.</source>
+        <translation>大型モデルで候補リストを作り直すホットキーです。空にすると無効になります。</translation>
+    </message>
 </context>
 </TS>

@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QtCore>
 #include "base.pb.h"
+#include "config.pb.h"
 #include "config_macros.h"
 
 /**
@@ -117,6 +118,67 @@ struct AutoConvertMode {
                     INDEX_CASE(
                         2, hazkey::config::
                                Profile_AutoConvertMode_AUTO_CONVERT_DISABLED));
+    }
+};
+
+/**
+ * @brief 日付候補の優先書式とUIのコンボボックスを対応付ける
+ * @note EnumTypeは hazkey::config::Profile_DateFormatPreference。
+ *       UNSPECIFIED (未設定) と STANDARD はどちらも標準 (インデックス0) として表示し、
+ *       保存時は STANDARD を書く (意味は同一)
+ */
+struct DateFormatPreference {
+    /** @brief 未知のprotobuf値または未対応のUI値に使うインデックス */
+    static constexpr int DEFAULT_INDEX = 0;  // DATE_FORMAT_STANDARD
+    /** @brief この設定が扱うprotobuf列挙型 */
+    using EnumType = hazkey::config::Profile_DateFormatPreference;
+    /** @brief 未対応のコンボボックス値に返すprotobuf列挙値 */
+    static constexpr EnumType DEFAULT_ENUM =
+        hazkey::config::Profile_DateFormatPreference_DATE_FORMAT_STANDARD;
+
+    /**
+     * @brief protobufのenum値をコンボボックスへ設定する
+     * @param combo 対象のQComboBox
+     * @param enumValue 設定するprotobuf enum値
+     * @note UNSPECIFIED は対応表に無いため DEFAULT_INDEX (標準) になる
+     */
+    static void setFromEnum(QComboBox* combo, int enumValue) {
+        SET_COMBO(
+            combo, enumValue, DEFAULT_INDEX,
+            ENUM_CASE(
+                hazkey::config::
+                    Profile_DateFormatPreference_DATE_FORMAT_STANDARD,
+                0)
+                ENUM_CASE(
+                    hazkey::config::
+                        Profile_DateFormatPreference_DATE_FORMAT_MONTH_DAY,
+                    1)
+                    ENUM_CASE(
+                        hazkey::config::
+                            Profile_DateFormatPreference_DATE_FORMAT_WEEKDAY,
+                        2));
+    }
+
+    /**
+     * @brief コンボボックスの選択をprotobufのenum値へ変換する
+     * @param combo 対象のQComboBox
+     * @return 対応するprotobuf enum値、未知のインデックスではDEFAULT_ENUM
+     */
+    static EnumType getEnum(QComboBox* combo) {
+        return GET_COMBO_ENUM(
+            combo, EnumType, DEFAULT_ENUM,
+            INDEX_CASE(
+                0,
+                hazkey::config::
+                    Profile_DateFormatPreference_DATE_FORMAT_STANDARD)
+                INDEX_CASE(
+                    1,
+                    hazkey::config::
+                        Profile_DateFormatPreference_DATE_FORMAT_MONTH_DAY)
+                    INDEX_CASE(
+                        2,
+                        hazkey::config::
+                            Profile_DateFormatPreference_DATE_FORMAT_WEEKDAY));
     }
 };
 
@@ -417,6 +479,10 @@ struct CheckboxDefaults {
     static constexpr bool POSTAL_CODE_CONVERSION = false;
     /** @brief 誤字の訂正候補を表示しない既定値 */
     static constexpr bool TYPO_CORRECTION = false;
+    /** @brief 記号名の注釈を表示しない既定値 */
+    static constexpr bool SYMBOL_ANNOTATION = false;
+    /** @brief 大型モデル再変換を使用しない既定値 */
+    static constexpr bool LARGE_MODEL_RECONVERT = false;
     /** @brief 桁区切り数字変換を使用しない既定値 */
     static constexpr bool COMMA_SEPARATED_NUMBER = false;
     /** @brief カレンダー変換を使用しない既定値 */

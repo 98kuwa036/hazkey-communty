@@ -1101,6 +1101,97 @@ The text being typed is not changed automatically.</string>
             </layout>
            </item>
            <item>
+            <layout class="QHBoxLayout" name="dateSymbolDisplayHeader">
+             <property name="topMargin">
+              <number>10</number>
+             </property>
+             <property name="bottomMargin">
+              <number>10</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="dateSymbolDisplayHeaderLabel">
+               <property name="text">
+                <string>Date and Symbol Display</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="Line" name="dateSymbolDisplayHeaderLine">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+               <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QGridLayout" name="dateSymbolDisplayGrid">
+             <property name="leftMargin">
+              <number>20</number>
+             </property>
+             <property name="topMargin">
+              <number>10</number>
+             </property>
+             <property name="rightMargin">
+              <number>20</number>
+             </property>
+             <property name="bottomMargin">
+              <number>10</number>
+             </property>
+             <property name="spacing">
+              <number>12</number>
+             </property>
+             <item row="0" column="0">
+              <widget class="QLabel" name="dateFormatPreferenceLabel">
+               <property name="toolTip">
+                <string>Chooses which date format is listed first among the relative date candidates (for example for &quot;kyou&quot;).</string>
+               </property>
+               <property name="text">
+                <string>Preferred date format</string>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QComboBox" name="dateFormatPreference">
+               <property name="toolTip">
+                <string>Chooses which date format is listed first among the relative date candidates (for example for &quot;kyou&quot;).</string>
+               </property>
+               <item>
+                <property name="text">
+                 <string>Standard</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Month/day first</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Weekday first</string>
+                </property>
+               </item>
+              </widget>
+             </item>
+             <item row="1" column="0" colspan="2">
+              <widget class="QCheckBox" name="symbolAnnotation">
+               <property name="toolTip">
+                <string>Annotates hard-to-tell single-symbol candidates with the symbol name (for example full-width vs half-width hyphen).</string>
+               </property>
+               <property name="text">
+                <string>Show symbol name annotations</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
             <spacer name="conversionTabBottomSpacer">
              <property name="orientation">
               <enum>Qt::Vertical</enum>
@@ -2399,7 +2490,61 @@ Always enabled when the GGML_VK_KEEPALIVE environment variable is set to a posit
                 <item row="15" column="1">
                  <widget class="QKeySequenceEdit" name="zenzaiToggleHotkey"/>
                </item>
-                <item row="16" column="0" colspan="2">
+                <item row="16@" column="0">
+                 <widget class="QLabel" name="useLargeModelReconvertLabel">
+                  <property name="toolTip">
+                   <string>Rebuilds the candidate list with a second-opinion model when the hotkey is pressed while candidates are shown. Requires the large model weight path below.</string>
+                  </property>
+                  <property name="text">
+                   <string>Large model reconversion</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="16@" column="1">
+                 <widget class="QCheckBox" name="useLargeModelReconvert">
+                  <property name="toolTip">
+                   <string>Rebuilds the candidate list with a second-opinion model when the hotkey is pressed while candidates are shown. Requires the large model weight path below.</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="17@" column="0">
+                 <widget class="QLabel" name="largeModelWeightPathLabel">
+                  <property name="toolTip">
+                   <string>Path to the second-opinion model file (GGUF, v3-format compatible, for example Nagamochi stage1).</string>
+                  </property>
+                  <property name="text">
+                   <string>Large model weight path</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="17@" column="1">
+                 <widget class="QLineEdit" name="largeModelWeightPath">
+                  <property name="toolTip">
+                   <string>Path to the second-opinion model file (GGUF, v3-format compatible, for example Nagamochi stage1).</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="18@" column="0">
+                 <widget class="QLabel" name="largeModelReconvertHotkeyLabel">
+                  <property name="toolTip">
+                   <string>Hotkey that rebuilds the candidate list with the large model. Clear it to disable.</string>
+                  </property>
+                  <property name="text">
+                   <string>Large model reconversion hotkey</string>
+                  </property>
+                 </widget>
+                </item>
+                <item row="18@" column="1">
+                 <widget class="QKeySequenceEdit" name="largeModelReconvertHotkey">
+                  <property name="toolTip">
+                   <string>Hotkey that rebuilds the candidate list with the large model. Clear it to disable.</string>
+                  </property>
+                  <property name="clearButtonEnabled">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item row="19@" column="0" colspan="2">
                 <widget class="QPushButton" name="manageZenzaiModels">
                 <property name="text">
                  <string>Manage neural conversion models</string>

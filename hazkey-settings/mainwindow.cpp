@@ -206,6 +206,8 @@ MainWindow::MainWindow(QWidget* parent)
     // 確定取消ホットキーは1つのキーの組み合わせだけを受け付ける
     // (setMaximumSequenceLength は Qt 6.5 で追加されたため、それ未満では他のホットキー欄と同じ挙動になる)
     ui_->undoCommitHotkey->setMaximumSequenceLength(1);
+    // 大型モデル再変換ホットキーも1つのキーの組み合わせだけを受け付ける
+    ui_->largeModelReconvertHotkey->setMaximumSequenceLength(1);
 #endif
 
     // 入力テーブル設定のモード切替タブを均等幅にする
@@ -315,6 +317,11 @@ QString MainWindow::uiStateKey() const {
     state.insert("useEngineeringDict", ui_->useEngineeringDict->isChecked());
     state.insert("usePostalCodeConversion", ui_->usePostalCodeConversion->isChecked());
     state.insert("useTypoCorrection", ui_->useTypoCorrection->isChecked());
+    state.insert("symbolAnnotation", ui_->symbolAnnotation->isChecked());
+    state.insert("dateFormatPreference", ui_->dateFormatPreference->currentIndex());
+    state.insert("useLargeModelReconvert", ui_->useLargeModelReconvert->isChecked());
+    state.insert("largeModelWeightPath", ui_->largeModelWeightPath->text());
+    state.insert("largeModelReconvertHotkey", ui_->largeModelReconvertHotkey->keySequence().toString());
     state.insert("commaSeparatedNumCoversion", ui_->commaSeparatedNumCoversion->isChecked());
     state.insert("calendarConversion", ui_->calendarConversion->isChecked());
     state.insert("timeConversion", ui_->timeConversion->isChecked());
@@ -525,6 +532,18 @@ void MainWindow::connectSignals() {
             [this](bool) { recomputeDirtyState(); });
     connect(ui_->useTypoCorrection, &QCheckBox::toggled, this,
             [this](bool) { recomputeDirtyState(); });
+    connect(ui_->symbolAnnotation, &QCheckBox::toggled, this,
+            [this](bool) { recomputeDirtyState(); });
+    connect(ui_->dateFormatPreference,
+            QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) { recomputeDirtyState(); });
+    connect(ui_->useLargeModelReconvert, &QCheckBox::toggled, this,
+            [this](bool) { recomputeDirtyState(); });
+    connect(ui_->largeModelWeightPath, &QLineEdit::textChanged, this,
+            [this](const QString&) { recomputeDirtyState(); });
+    connect(ui_->largeModelReconvertHotkey,
+            &QKeySequenceEdit::keySequenceChanged, this,
+            [this](const QKeySequence&) { recomputeDirtyState(); });
     connect(ui_->commaSeparatedNumCoversion, &QCheckBox::toggled, this,
             [this](bool) { recomputeDirtyState(); });
     connect(ui_->calendarConversion, &QCheckBox::toggled, this,
@@ -1095,6 +1114,19 @@ bool MainWindow::loadCurrentConfig(bool fetchConfig) {
     SET_CHECKBOX(ui_->useTypoCorrection, useTypoCorrection,
                  ConfigDefs::CheckboxDefaults::TYPO_CORRECTION);
 
+    // 記号名の注釈 (既定OFF) も[全て選択]/[全て解除]の対象に含める
+    const bool symbolAnnotation =
+        currentProfile_->has_symbol_annotation()
+            ? currentProfile_->symbol_annotation()
+            : ConfigDefs::CheckboxDefaults::SYMBOL_ANNOTATION;
+    SET_CHECKBOX(ui_->symbolAnnotation, symbolAnnotation,
+                 ConfigDefs::CheckboxDefaults::SYMBOL_ANNOTATION);
+
+    // 日付候補の優先書式 (欠落時はUNSPECIFIEDとなり標準として表示する)
+    SET_COMBO_FROM_CONFIG(ConfigDefs::DateFormatPreference,
+                          ui_->dateFormatPreference,
+                          currentProfile_->date_format_preference());
+
     ui_->stopStoreNewHistory->setEnabled(currentProfile_->use_input_history());
     onUseZenzaiCustomWeightToggled(ui_->useZenzaiCustomWeight->isChecked());
 
@@ -1161,6 +1193,28 @@ bool MainWindow::loadCurrentConfig(bool fetchConfig) {
                 : QStringLiteral("Control+Alt+U");
         ui_->undoCommitHotkey->setKeySequence(
             qKeySequenceFromFcitxKeyString(fcitxUndoCommitStr));
+    }
+
+    // 大型モデル再変換 (既定OFF、パス未設定では有効化しても動作しない)
+    const bool useLargeModelReconvert =
+        currentProfile_->has_use_large_model_reconvert()
+            ? currentProfile_->use_large_model_reconvert()
+            : ConfigDefs::CheckboxDefaults::LARGE_MODEL_RECONVERT;
+    SET_CHECKBOX(ui_->useLargeModelReconvert, useLargeModelReconvert,
+                 ConfigDefs::CheckboxDefaults::LARGE_MODEL_RECONVERT);
+    SET_LINEEDIT(ui_->largeModelWeightPath,
+                 currentProfile_->large_model_weight_path(), "");
+    {
+        // 大型モデル再変換ホットキー
+        // 確定取消ホットキーと同じく、空文字列は無効を表すため既定値で置き換えない
+        // フィールドが無い場合だけ、サーバ側の既定値 (Control+Alt+R) を表示する
+        const QString fcitxLargeModelReconvertStr =
+            currentProfile_->has_large_model_reconvert_hotkey()
+                ? QString::fromStdString(
+                      currentProfile_->large_model_reconvert_hotkey())
+                : QStringLiteral("Control+Alt+R");
+        ui_->largeModelReconvertHotkey->setKeySequence(
+            qKeySequenceFromFcitxKeyString(fcitxLargeModelReconvertStr));
     }
 
     // 入力テーブル設定を読み込む
@@ -1285,6 +1339,11 @@ bool MainWindow::saveCurrentConfig() {
         GET_CHECKBOX_BOOL(ui_->usePostalCodeConversion));
     currentProfile_->set_use_typo_correction(
         GET_CHECKBOX_BOOL(ui_->useTypoCorrection));
+    currentProfile_->set_symbol_annotation(
+        GET_CHECKBOX_BOOL(ui_->symbolAnnotation));
+    currentProfile_->set_date_format_preference(
+        GET_COMBO_TO_CONFIG(ConfigDefs::DateFormatPreference,
+                            ui_->dateFormatPreference));
 
     currentProfile_->set_submode_entry_point_chars(
         GET_LINEEDIT_STRING(ui_->submodeEntryPointChars));
@@ -1315,6 +1374,14 @@ bool MainWindow::saveCurrentConfig() {
             .toStdString());
     currentProfile_->set_undo_commit_hotkey(
         fcitxKeyStringFromQKeySequence(ui_->undoCommitHotkey->keySequence())
+            .toStdString());
+    currentProfile_->set_use_large_model_reconvert(
+        GET_CHECKBOX_BOOL(ui_->useLargeModelReconvert));
+    currentProfile_->set_large_model_weight_path(
+        GET_LINEEDIT_STRING(ui_->largeModelWeightPath));
+    currentProfile_->set_large_model_reconvert_hotkey(
+        fcitxKeyStringFromQKeySequence(
+            ui_->largeModelReconvertHotkey->keySequence())
             .toStdString());
 
     // AIモデルバックエンドデバイスを保存する
@@ -2168,6 +2235,7 @@ void MainWindow::onCheckAllConversion() {
     ui_->useEngineeringDict->setChecked(true);
     ui_->usePostalCodeConversion->setChecked(true);
     ui_->useTypoCorrection->setChecked(true);
+    ui_->symbolAnnotation->setChecked(true);
 }
 
 void MainWindow::onUncheckAllConversion() {
@@ -2186,6 +2254,7 @@ void MainWindow::onUncheckAllConversion() {
     ui_->useEngineeringDict->setChecked(false);
     ui_->usePostalCodeConversion->setChecked(false);
     ui_->useTypoCorrection->setChecked(false);
+    ui_->symbolAnnotation->setChecked(false);
 }
 
 void MainWindow::onClearLearningData() {
