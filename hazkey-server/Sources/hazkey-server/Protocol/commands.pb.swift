@@ -557,6 +557,8 @@ nonisolated struct Hazkey_Commands_ToggleZenzaiResult: Sendable {
 ///
 /// - Note: 結果は通常の候補リスト (CandidatesResult) として返り、表示中の候補リストを差し替える
 /// - Note: 大型モデルが未設定・不在・読み込み失敗の場合は、候補リストを差し替えず現在のリストをそのまま返す
+///   その場合の応答ステータスは失敗とし、フロントエンドは表示を差し替えない
+///   (成功と区別できないと、同一リストの再表示で候補カーソルが先頭へ戻るため)
 /// - Note: 再変換は専用セッションで実行し、訂正履歴は記録しない
 nonisolated struct Hazkey_Commands_ReconvertWithLargeModel: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
