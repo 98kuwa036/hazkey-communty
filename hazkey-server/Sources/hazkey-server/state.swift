@@ -2877,9 +2877,15 @@ class HazkeyServerState {
         let list = currentCandidateList
         let liveIndex = currentLiveCandidateIndex
         let leftContext = candidateLeftContextSnapshot
+        let savedTopCandidates = nagamochiTopCandidates
+        let savedCandidateRequest = nagamochiCandidateRequest
+        let savedCandidatesResult = currentCandidatesResult
         func restore() {
             composingText.value = composing
             currentCandidateList = list
+            currentCandidatesResult = savedCandidatesResult
+            nagamochiTopCandidates = savedTopCandidates
+            nagamochiCandidateRequest = savedCandidateRequest
             currentLiveCandidateIndex = liveIndex
             candidateLeftContextSnapshot = leftContext
         }
@@ -2892,13 +2898,14 @@ class HazkeyServerState {
         }
         // 固定する前はライブ変換を表示できていたため、最小文字数の条件は適用しない
         restoreLiveConversionComposition = composingText.value.convertTarget
-        let (candidatesResult, serverCandidates) = makeCandidatesResult(is_suggest: true)
+        let (candidatesResult, serverCandidates, _) = makeCandidatesResult(is_suggest: true)
         let newLiveIndex = Int(candidatesResult.liveTextIndex)
         guard serverCandidates.indices.contains(newLiveIndex) else {
             restore()
             return Self.pinFailure(.notPinnable, "No live conversion candidate to pin.")
         }
         currentCandidateList = serverCandidates
+        currentCandidatesResult = candidatesResult
         let response = pinCandidate(serverCandidates[newLiveIndex], at: newLiveIndex)
         if response.status != .success { restore() }
         return response
