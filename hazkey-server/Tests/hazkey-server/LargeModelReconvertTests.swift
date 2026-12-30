@@ -216,8 +216,9 @@ final class LargeModelReconvertTests: HazkeyTestCase {
         XCTAssertEqual(state.currentCandidateList?.map(\.surfaceText), textsBefore)
         XCTAssertEqual(state.composingText.value, composingBefore)
         XCTAssertEqual(state.largeModelReconvertSessionCount, 1)
-        // 訂正履歴の照合表は大型経路では作らない
-        XCTAssertNil(state.nagamochiCorrectionLookup)
+        // 訂正履歴の照合状態は大型経路では作り直さない (失敗時は元のまま)
+        XCTAssertTrue(state.nagamochiTopCandidates.isEmpty)
+        XCTAssertNil(state.nagamochiCandidateRequest)
     }
 
     func testReconvertWithoutCandidateListFails() {
