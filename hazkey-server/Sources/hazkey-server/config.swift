@@ -1171,6 +1171,7 @@ class HazkeyServerConfig {
         }
         if !normalized.hasNagamochiUserDictionaryHistory {
             normalized.nagamochiUserDictionaryHistory = defaults.nagamochiUserDictionaryHistory
+        }
         if !normalized.hasUseLargeModelReconvert {
             normalized.useLargeModelReconvert = defaults.useLargeModelReconvert
         }
